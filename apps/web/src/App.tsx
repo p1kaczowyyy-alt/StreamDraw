@@ -113,6 +113,32 @@ function App() {
     }
   }
 
+  async function handleDraw() {
+    if (!sessionToken || !connectedStream?.giveawaySessionId) {
+      setNotice("Najpierw połącz transmisję z aktywną sesją StreamDraw.");
+      return;
+    }
+    try {
+      const response = await fetch(API_BASE_URL + "/api/giveaways/draw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+        body: JSON.stringify({ giveawaySessionId: connectedStream.giveawaySessionId, count: 1 }),
+      });
+      const result = await response.json() as {
+        winners?: Array<{ display_name: string; draw_order: number }>;
+        message?: string;
+      };
+      if (!response.ok) {
+        setNotice(result.message ?? "Nie udało się wylosować zwycięzcy.");
+        return;
+      }
+      const winner = result.winners?.[0];
+      setNotice(winner ? "Zwycięzca: " + winner.display_name : "Nie znaleziono zwycięzcy.");
+    } catch {
+      setNotice("Nie można połączyć się z usługą losowania. Spróbuj ponownie.");
+    }
+  }
+
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const filteredParticipants = useMemo(() => participants.filter((person) => {
     const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
@@ -233,6 +259,28 @@ function App() {
         };
 
         if (incoming.length) {
+          if (sessionToken && connectedStream.giveawaySessionId) {
+            const entryByChannel = new Map<string, { youtubeAuthorChannelId: string; displayName: string; lastMessage: string; eligible: boolean }>();
+            for (const item of incoming) {
+              if (!item.authorChannelId) continue;
+              entryByChannel.set(item.authorChannelId, {
+                youtubeAuthorChannelId: item.authorChannelId,
+                displayName: item.authorName,
+                lastMessage: item.text,
+                eligible: item.text.trim().toLocaleLowerCase() === keyword.trim().toLocaleLowerCase(),
+              });
+            }
+            if (entryByChannel.size) {
+              void fetch(API_BASE_URL + "/api/giveaways/entries", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+                body: JSON.stringify({
+                  giveawaySessionId: connectedStream.giveawaySessionId,
+                  entries: Array.from(entryByChannel.values()),
+                }),
+              }).catch(() => undefined);
+            }
+          }
           setChat((previous) => {
             const known = new Set(previous.map((item) => item.id).filter(Boolean));
             const fresh = incoming.filter((item) => !known.has(item.id)).map((item, index) => ({
@@ -280,7 +328,7 @@ function App() {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [connectedStream, keyword]);
+  }, [connectedStream, keyword, sessionToken]);
   function clearParticipants() {
     setParticipants([]);
     setNotice("Lista uczestników została wyczyszczona.");
@@ -392,7 +440,7 @@ function App() {
               <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
-                <button className="draw-button" type="button" onClick={() => setNotice("Losowanie demonstracyjne jest wyłączone. Wynik będzie wybierany bezpiecznie na backendzie po integracji API.")} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
+                <button className="draw-button" type="button" onClick={() => { void handleDraw(); }} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
                 <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
               </div>
             </section>
