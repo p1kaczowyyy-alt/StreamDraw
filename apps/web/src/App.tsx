@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Activity, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
@@ -6,8 +6,8 @@ import {
   Users, WandSparkles, Youtube
 } from "lucide-react";
 
-type Participant = { name: string; message: string; time: string; eligible: boolean; color: string };
-type ChatMessage = { name: string; message: string; time: string; color: string };
+type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
+type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
 type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected" };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
@@ -39,10 +39,11 @@ const colorClass = (color: string) => `avatar-${color}`;
 
 function App() {
   const [participants, setParticipants] = useState(initialParticipants);
-  const [chat] = useState(initialChat);
+  const [chat, setChat] = useState(initialChat);
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [chatPolling, setChatPolling] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "eligible" | "other">("all");
   const [keyword, setKeyword] = useState("!join");
@@ -89,7 +90,99 @@ function App() {
     }
   }
 
-  function clearParticipants() {
+
+  useEffect(() => {
+    if (!connectedStream) {
+      setChatPolling(false);
+      return;
+    }
+
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pageToken: string | null = null;
+    setChatPolling(true);
+
+    const poll = async () => {
+      try {
+        const response = await fetch(API_BASE_URL + "/api/youtube/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ liveChatId: connectedStream.liveChatId, pageToken }),
+        });
+        const result = await response.json() as {
+          messages?: Array<{ id: string; authorChannelId: string; authorName: string; text: string; publishedAt: string }>;
+          nextPageToken?: string | null;
+          pollingIntervalMillis?: number;
+          message?: string;
+        };
+
+        if (!response.ok) {
+          if (!stopped) {
+            setNotice(result.message ?? "Nie udało się odczytać czatu YouTube.");
+            setChatPolling(false);
+          }
+          return;
+        }
+
+        if (stopped) return;
+        pageToken = result.nextPageToken ?? pageToken;
+        const incoming = result.messages ?? [];
+        const colors = ["violet", "blue", "orange", "pink", "green", "cyan", "yellow", "red", "indigo"];
+        const timestamp = (value: string) => {
+          const date = new Date(value);
+          return Number.isNaN(date.getTime()) ? "--:--" : date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+        };
+
+        if (incoming.length) {
+          setChat((previous) => {
+            const known = new Set(previous.map((item) => item.id).filter(Boolean));
+            const fresh = incoming.filter((item) => !known.has(item.id)).map((item, index) => ({
+              id: item.id,
+              name: item.authorName,
+              message: item.text,
+              time: timestamp(item.publishedAt),
+              color: colors[(previous.length + index) % colors.length],
+            }));
+            return [...previous, ...fresh].slice(-250);
+          });
+
+          setParticipants((previous) => {
+            const byChannel = new Map(previous.map((person) => [person.authorChannelId, person]));
+            for (const [index, item] of incoming.entries()) {
+              if (!item.authorChannelId) continue;
+              const existing = byChannel.get(item.authorChannelId);
+              const eligible = item.text.trim().toLocaleLowerCase() === keyword.trim().toLocaleLowerCase();
+              byChannel.set(item.authorChannelId, {
+                name: item.authorName,
+                message: item.text,
+                time: timestamp(item.publishedAt),
+                eligible: existing?.eligible || eligible,
+                authorChannelId: item.authorChannelId,
+                color: existing?.color ?? colors[(previous.length + index) % colors.length],
+              });
+            }
+            return Array.from(byChannel.values());
+          });
+        }
+
+        setNotice("");
+        const delay = Math.min(Math.max(result.pollingIntervalMillis ?? 5000, 1000), 30000);
+        timer = setTimeout(poll, delay);
+      } catch {
+        if (!stopped) {
+          setNotice("Utracono połączenie z odczytem czatu. Spróbuję ponownie za chwilę.");
+          timer = setTimeout(poll, 8000);
+        }
+      }
+    };
+
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [connectedStream, keyword]);
+\n  function clearParticipants() {
     setParticipants([]);
     setNotice("Lista demonstracyjna została wyczyszczona.");
   }
@@ -206,12 +299,12 @@ function App() {
             </section>
 
             <section className="panel-card chat-panel" id="czat">
-              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> {connectedStream ? "CHAT DEMO" : "LIVE DEMO"}</span></div>
+              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "LIVE DEMO"}</span></div>
               <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Letni stream z widzami 🔥"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Przykładowa transmisja • DEMO"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages">
-                {chat.map((message, index) => <div className="chat-message" key={index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
+                {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
               </div>
-              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => setNotice("Odczyt wiadomości z czatu zostanie dodany w następnym etapie.")}><Play size={13} /> Połącz ponownie</button></div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setNotice("Wklej ponownie link do transmisji, aby wznowić połączenie."); }}><Play size={13} /> Rozłącz</button></div>
             </section>
           </div>
 
