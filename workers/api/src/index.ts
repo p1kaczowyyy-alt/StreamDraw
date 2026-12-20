@@ -302,6 +302,88 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/api/streams" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      try {
+        const sessionId = await authorizeSession(request, env);
+        if (!sessionId) return json({ error: "SESSION_UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const body = await request.json() as {
+          videoId?: unknown; liveChatId?: unknown; title?: unknown; channelTitle?: unknown;
+        };
+        if (
+          typeof body.videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(body.videoId) ||
+          typeof body.liveChatId !== "string" || !/^[A-Za-z0-9_-]{8,256}$/.test(body.liveChatId) ||
+          typeof body.title !== "string" || body.title.length > 300 ||
+          typeof body.channelTitle !== "string" || body.channelTitle.length > 150
+        ) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+
+        const response = await supabaseRequest(env, "stream_sessions", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            streamer_session_id: sessionId,
+            youtube_video_id: body.videoId,
+            youtube_live_chat_id: body.liveChatId,
+            video_title: body.title,
+            channel_title: body.channelTitle,
+          }),
+        });
+        if (!response.ok) throw new Error("SUPABASE_INSERT_FAILED");
+        const rows = await response.json() as Array<{ id: string }>;
+        return json({ streamSessionId: rows[0]?.id }, 201, origin, allowedOrigin);
+      } catch {
+        return json({ error: "STREAM_SAVE_FAILED", message: "Nie udało się zapisać transmisji w historii." }, 503, origin, allowedOrigin);
+      }
+    }
+
+    if (url.pathname === "/api/giveaways" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      try {
+        const sessionId = await authorizeSession(request, env);
+        if (!sessionId) return json({ error: "SESSION_UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const body = await request.json() as {
+          streamSessionId?: unknown; prize?: unknown; keyword?: unknown;
+          animation?: unknown; durationSeconds?: unknown; noRepeat?: unknown;
+        };
+        if (
+          typeof body.streamSessionId !== "string" ||
+          typeof body.prize !== "string" || body.prize.length > 80 ||
+          typeof body.keyword !== "string" || body.keyword.length < 1 || body.keyword.length > 24 ||
+          (body.animation !== "wheel" && body.animation !== "case") ||
+          ![5, 8, 10, 15].includes(Number(body.durationSeconds)) ||
+          typeof body.noRepeat !== "boolean"
+        ) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+
+        const ownerResponse = await supabaseRequest(
+          env,
+          "stream_sessions?select=id&id=eq." + body.streamSessionId + "&streamer_session_id=eq." + sessionId + "&limit=1",
+        );
+        if (!ownerResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const ownedStreams = await ownerResponse.json() as Array<{ id: string }>;
+        if (!ownedStreams.length) return json({ error: "STREAM_NOT_FOUND" }, 404, origin, allowedOrigin);
+
+        const response = await supabaseRequest(env, "giveaway_sessions", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            stream_session_id: body.streamSessionId,
+            prize: body.prize,
+            keyword: body.keyword,
+            animation: body.animation,
+            duration_seconds: Number(body.durationSeconds),
+            no_repeat: body.noRepeat,
+            status: "open",
+          }),
+        });
+        if (!response.ok) throw new Error("SUPABASE_INSERT_FAILED");
+        const rows = await response.json() as Array<{ id: string }>;
+        return json({ giveawaySessionId: rows[0]?.id }, 201, origin, allowedOrigin);
+      } catch {
+        return json({ error: "GIVEAWAY_SAVE_FAILED", message: "Nie udało się zapisać konfiguracji losowania." }, 503, origin, allowedOrigin);
+      }
+    }
+
     if (url.pathname === "/api/history" && request.method === "GET") {
       if (!origin || origin !== allowedOrigin) {
         return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
