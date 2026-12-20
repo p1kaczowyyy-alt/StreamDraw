@@ -18,3 +18,20 @@
 .panel-footer>div{display:flex;align-items:center;gap:10px}
 
 .connect-button:disabled{opacity:.6;cursor:wait;filter:saturate(.7)}
+
+/* Giveaway history */
+.history-panel { margin-bottom: 22px; }
+.history-empty { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted, #9292a5); text-align: center; }
+.history-empty strong { color: var(--text, #f4f3fa); }
+.history-empty span { font-size: 13px; }
+.history-list { display: grid; gap: 12px; }
+.history-item { padding: 16px; border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 12px; background: rgba(255,255,255,.02); }
+.history-item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.history-item-top > div { display: grid; gap: 5px; }
+.history-item-top > div span, .history-meta { color: var(--muted, #9292a5); font-size: 12px; }
+.history-status { white-space: nowrap; border-radius: 20px; padding: 4px 9px; font-size: 11px; background: rgba(255,255,255,.07); }
+.history-status.done { color: #8fe2b1; background: rgba(71,190,126,.12); }
+.history-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.history-winners { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border, rgba(255,255,255,.08)); font-size: 12px; }
+.history-winners strong { display: inline-flex; align-items: center; gap: 6px; color: #e7c77d; }
+.history-winners > span { padding: 5px 9px; border-radius: 8px; background: rgba(151,115,255,.12); }
