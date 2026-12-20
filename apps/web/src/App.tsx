@@ -1,120 +1,195 @@
-import { useState, type FormEvent } from "react";
-import { ArrowRight, Check, ChevronDown, Clapperboard, Github, ShieldCheck, Sparkles, Youtube } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  Activity, ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleHelp,
+  Clock3, Crown, Gift, Hash, History, MessageCircle, MoreHorizontal,
+  Pause, Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
+  Users, WandSparkles, Youtube, Zap
+} from "lucide-react";
+
+type Participant = { name: string; message: string; time: string; eligible: boolean; color: string };
+type ChatMessage = { name: string; message: string; time: string; color: string };
+
+const initialParticipants: Participant[] = [
+  { name: "KacperYT", message: "!join", time: "21:42:08", eligible: true, color: "violet" },
+  { name: "MatiLive", message: "!join", time: "21:42:11", eligible: true, color: "blue" },
+  { name: "Pixel_plays", message: "!join", time: "21:42:14", eligible: true, color: "orange" },
+  { name: "natalia.exe", message: "hejka wszystkim", time: "21:42:17", eligible: false, color: "pink" },
+  { name: "xRafcio", message: "!join", time: "21:42:19", eligible: true, color: "green" },
+  { name: "OskarGaming", message: "!join", time: "21:42:22", eligible: true, color: "cyan" },
+  { name: "kubuś_2009", message: "siema", time: "21:42:25", eligible: false, color: "yellow" },
+  { name: "ZiomQ", message: "!join", time: "21:42:29", eligible: true, color: "red" },
+  { name: "MikołajTV", message: "!join", time: "21:42:33", eligible: true, color: "indigo" },
+];
+
+const initialChat: ChatMessage[] = [
+  { name: "KacperYT", message: "siemaaa 🔥", time: "21:42", color: "violet" },
+  { name: "MatiLive", message: "!join", time: "21:42", color: "blue" },
+  { name: "Pixel_plays", message: "ale fajny stream", time: "21:42", color: "orange" },
+  { name: "natalia.exe", message: "powodzenia wszystkim 💜", time: "21:42", color: "pink" },
+  { name: "xRafcio", message: "!join", time: "21:42", color: "green" },
+  { name: "OskarGaming", message: "!join", time: "21:42", color: "cyan" },
+  { name: "kubuś_2009", message: "kiedy kolejny turniej?", time: "21:42", color: "yellow" },
+  { name: "ZiomQ", message: "!join", time: "21:42", color: "red" },
+  { name: "MikołajTV", message: "!join", time: "21:42", color: "indigo" },
+];
+
+const colorClass = (color: string) => `avatar-${color}`;
 
 function App() {
-  const [liveUrl, setLiveUrl] = useState("");
+  const [participants, setParticipants] = useState(initialParticipants);
+  const [chat] = useState(initialChat);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "eligible" | "other">("all");
+  const [keyword, setKeyword] = useState("!join");
+  const [prize, setPrize] = useState("Karta podarunkowa 50 zł");
+  const [animation, setAnimation] = useState<"wheel" | "case">("wheel");
+  const [duration, setDuration] = useState("8");
+  const [noRepeat, setNoRepeat] = useState(true);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [showKeyword, setShowKeyword] = useState(true);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const eligibleCount = participants.filter((person) => person.eligible).length;
+  const filteredParticipants = useMemo(() => participants.filter((person) => {
+    const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
+    const matchesFilter = filter === "all" || (filter === "eligible" ? person.eligible : !person.eligible);
+    return matchesQuery && matchesFilter;
+  }), [participants, query, filter]);
+
+  function handleConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // The real server-side validation and YouTube connection will be implemented in a later stage.
-    // Do not call YouTube directly from the browser.
-    if (!liveUrl.trim()) return;
-    window.alert("Połączenie z YouTube dodamy w kolejnym etapie. Na razie przygotowujemy fundamenty StreamDraw.");
+    setNotice("To jest demonstracyjny panel. Podłączenie YouTube uruchomimy po wdrożeniu bezpiecznego backendu.");
+  }
+
+  function clearParticipants() {
+    setParticipants([]);
+    setNotice("Lista demonstracyjna została wyczyszczona.");
   }
 
   return (
-    <main className="app-shell">
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
-
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="StreamDraw — strona główna">
-          <span className="brand-mark"><Sparkles size={18} /></span>
+    <main className="dashboard-shell">
+      <aside className="sidebar">
+        <a className="brand dashboard-brand" href="/" aria-label="StreamDraw — strona główna">
+          <span className="brand-mark"><Sparkles size={17} /></span>
           <span>stream<span className="brand-accent">draw</span></span>
         </a>
-        <nav className="top-nav" aria-label="Nawigacja główna">
-          <a href="#jak-dziala">Jak to działa</a>
-          <a href="#bezpieczenstwo">Bezpieczeństwo</a>
-          <a className="github-link" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">
-            <Github size={16} /> GitHub <ArrowRight size={14} />
-          </a>
+        <div className="workspace-label">WORKSPACE</div>
+        <div className="workspace-card">
+          <div className="workspace-avatar">P</div>
+          <div><strong>Panel streamera</strong><small>Tryb demonstracyjny</small></div>
+          <ChevronDown size={14} />
+        </div>
+        <div className="sidebar-label">MENU GŁÓWNE</div>
+        <nav className="side-nav">
+          <a className="active" href="#panel"><Activity size={17} /> Panel losowania</a>
+          <a href="#uczestnicy"><Users size={17} /> Uczestnicy <span className="nav-count">{eligibleCount}</span></a>
+          <a href="#czat"><MessageCircle size={17} /> Czat na żywo</a>
+          <a href="#historia" onClick={(event) => { event.preventDefault(); setNotice("Historia pojawi się po uruchomieniu bazy danych i prywatnych sesji."); }}><History size={17} /> Historia losowań</a>
         </nav>
-      </header>
+        <div className="sidebar-bottom">
+          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane demonstracyjne</small></div></div>
+          <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
+          <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
+        </div>
+      </aside>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow"><span className="live-dot" /> LOSOWANIA DLA YOUTUBE LIVE</div>
-          <h1>Losuj zwycięzców.<br /><span>Nie trać czasu.</span></h1>
-          <p className="hero-description">
-            Przejrzyste losowania dla Twojego live'a. Bez konta, bez zbędnych kroków — po prostu wklej link i zajmij się transmisją.
-          </p>
+      <section className="dashboard-main" id="panel">
+        <header className="dashboard-header">
+          <div className="breadcrumbs"><span>Workspace</span><span>/</span><strong>Panel losowania</strong></div>
+          <div className="header-actions">
+            <span className="demo-pill"><i /> DEMO</span>
+            <button className="icon-button" aria-label="Pomoc" onClick={() => setNotice("Wklej link do publicznego live'a. Prawdziwe połączenie z YouTube będzie dostępne po integracji API.")}><CircleHelp size={17} /></button>
+            <div className="profile-chip"><span className="profile-avatar">P</span><span>Streamer</span><ChevronDown size={13} /></div>
+          </div>
+        </header>
 
-          <form className="live-form" onSubmit={handleSubmit}>
-            <label htmlFor="live-url">Link do transmisji YouTube</label>
-            <div className="url-input-wrap">
-              <Youtube size={20} className="youtube-icon" />
-              <input
-                id="live-url"
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="https://youtube.com/watch?v=..."
-                value={liveUrl}
-                onChange={(event) => setLiveUrl(event.target.value)}
-                maxLength={500}
-                aria-describedby="url-hint"
-              />
-              <button type="submit" disabled={!liveUrl.trim()}>
-                Otwórz panel <ArrowRight size={16} />
-              </button>
-            </div>
-            <p id="url-hint" className="form-hint">Obsługujemy publiczne transmisje YouTube z dostępnym czatem.</p>
+        <div className="dashboard-content">
+          <div className="page-heading">
+            <div><div className="eyebrow dashboard-eyebrow"><span className="live-dot" /> TWOJE LOSOWANIE</div><h1>Panel losowania</h1><p>Zarządzaj uczestnikami i przygotuj losowanie dla swojej społeczności.</p></div>
+            <button className="secondary-button" onClick={() => setNotice("Ustawienia konta nie są potrzebne — StreamDraw będzie działać bez logowania.")}><Settings2 size={16} /> Ustawienia</button>
+          </div>
+
+          {notice && <div className="notice-banner"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
+
+          <form className="connect-card" onSubmit={handleConnect}>
+            <div className="connect-icon"><Youtube size={21} /></div>
+            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>Wklej link do publicznego live'a, aby połączyć czat.</span></div>
+            <input aria-label="Link do transmisji" type="url" placeholder="https://youtube.com/watch?v=..." maxLength={500} />
+            <button type="submit" className="connect-button">Połącz transmisję <ArrowUpRight size={15} /></button>
           </form>
 
-          <div className="trust-row">
-            <span><Check size={15} /> Bez logowania</span>
-            <span><Check size={15} /> Bezpłatne losowania</span>
-            <span><Check size={15} /> Bez klucza API od Ciebie</span>
+          <div className="stats-row">
+            <div className="stat-card"><div className="stat-icon purple"><Users size={17} /></div><div><span>UCZESTNICY</span><strong>{eligibleCount}</strong><small>spełnia warunki</small></div><div className="stat-trend"><Activity size={14} /> DEMO</div></div>
+            <div className="stat-card"><div className="stat-icon blue"><MessageCircle size={17} /></div><div><span>WIADOMOŚCI</span><strong>1 284</strong><small>odebrane na czacie</small></div></div>
+            <div className="stat-card"><div className="stat-icon gold"><Trophy size={17} /></div><div><span>ZWYCIĘZCY</span><strong>3</strong><small>w tej transmisji</small></div></div>
+            <div className="stat-card"><div className="stat-icon green"><Clock3 size={17} /></div><div><span>CZAS SESJI</span><strong>24:18</strong><small>przykładowy czas</small></div></div>
           </div>
-        </div>
 
-        <div className="preview-wrap" aria-label="Podgląd panelu StreamDraw">
-          <div className="preview-glow" />
-          <div className="preview-card">
-            <div className="preview-top">
-              <div className="preview-brand"><span className="mini-mark"><Sparkles size={12} /></span> streamdraw</div>
-              <span className="preview-status"><i /> PODGLĄD PANELU</span>
-            </div>
-            <div className="preview-stream">
-              <div className="stream-thumb"><Clapperboard size={25} /></div>
-              <div className="stream-meta"><strong>Letni stream z widzami 🔥</strong><span><span className="live-dot" /> Transmisja na żywo</span></div>
-              <span className="viewer-count">LIVE</span>
-            </div>
-            <div className="preview-stats">
-              <div><span>UCZESTNICY</span><strong>128</strong></div>
-              <div><span>WIADOMOŚCI</span><strong>1 042</strong></div>
-              <div><span>ZWYCIĘZCY</span><strong>3</strong></div>
-            </div>
-            <div className="preview-section-head"><strong>Uczestnicy losowania</strong><span>NA ŻYWO</span></div>
-            <div className="preview-people">
-              <div className="person"><span className="avatar avatar-a">K</span><span>KacperYT</span><b>!join</b></div>
-              <div className="person"><span className="avatar avatar-b">M</span><span>MatiLive</span><b>!join</b></div>
-              <div className="person"><span className="avatar avatar-c">P</span><span>Pixel_plays</span><b>!join</b></div>
-            </div>
-            <div className="preview-draw"><span><Sparkles size={15} /> Gotowy do losowania</span><button type="button" disabled>Losuj zwycięzcę</button></div>
-            <div className="preview-foot"><ShieldCheck size={13} /> Podgląd przykładowy — dane demonstracyjne</div>
+          <div className="dashboard-grid">
+            <section className="panel-card participants-panel" id="uczestnicy">
+              <div className="panel-heading"><div><h2><Users size={17} /> Uczestnicy</h2><p>Osoby, które napisały na czacie</p></div><button className="more-button" aria-label="Więcej opcji" onClick={clearParticipants}><MoreHorizontal size={19} /></button></div>
+              <div className="participant-summary"><div><strong>{eligibleCount}</strong><span>zakwalifikowanych</span></div><div><strong>{participants.length - eligibleCount}</strong><span>pozostałych</span></div><div><strong>{participants.length}</strong><span>łącznie</span></div></div>
+              <div className="search-box"><Search size={16} /><input placeholder="Szukaj użytkownika..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></div>
+              <div className="filter-tabs">
+                <button className={filter === "all" ? "selected" : ""} onClick={() => setFilter("all")}>Wszyscy <span>{participants.length}</span></button>
+                <button className={filter === "eligible" ? "selected" : ""} onClick={() => setFilter("eligible")}>Uczestnicy <span>{eligibleCount}</span></button>
+                <button className={filter === "other" ? "selected" : ""} onClick={() => setFilter("other")}>Pozostali <span>{participants.length - eligibleCount}</span></button>
+              </div>
+              <div className="participant-list">
+                {filteredParticipants.map((person) => <div className="participant-row" key={person.name}>
+                  <span className={`avatar ${colorClass(person.color)}`}>{person.name.slice(0, 1).toUpperCase()}</span>
+                  <div className="participant-info"><strong>{person.name}</strong><span>{person.message}</span></div>
+                  <span className={person.eligible ? "eligible-tag" : "not-eligible-tag"}>{person.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span>
+                  <span className="participant-time">{person.time}</span>
+                </div>)}
+                {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
+              </div>
+              <div className="panel-footer"><span>Lista przykładowa • {filteredParticipants.length} wyników</span><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć przykłady</button></div>
+            </section>
+
+            <section className="panel-card giveaway-panel">
+              <div className="panel-heading"><div><h2><Gift size={17} /> Konfiguracja losowania</h2><p>Ustaw zasady i przygotuj losowanie</p></div><span className="draft-tag">SZKIC</span></div>
+              <div className="form-section">
+                <label htmlFor="prize">Nagroda <span>OPCJONALNIE</span></label>
+                <div className="field-with-icon"><Gift size={16} /><input id="prize" value={prize} onChange={(event) => setPrize(event.target.value)} maxLength={80} placeholder="Np. karta podarunkowa" /></div>
+              </div>
+              <div className="form-section">
+                <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
+                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" value={keyword} onChange={(event) => setKeyword(event.target.value)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
+                <small className="field-hint">Widzowie wpisują to słowo na czacie, aby dołączyć.</small>
+              </div>
+              <div className="form-section">
+                <label>Animacja losowania</label>
+                <div className="animation-options">
+                  <button type="button" className={animation === "wheel" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("wheel")}><span className="animation-art wheel-art"><span /></span><span><strong>Koło fortuny</strong><small>Klasyczne losowanie</small></span>{animation === "wheel" && <Check size={15} />}</button>
+                  <button type="button" className={animation === "case" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("case")}><span className="animation-art case-art"><Gift size={19} /></span><span><strong>Otwieranie skrzynki</strong><small>Efekt niespodzianki</small></span>{animation === "case" && <Check size={15} />}</button>
+                </div>
+              </div>
+              <div className="form-two-cols">
+                <div className="form-section"><label htmlFor="duration">Czas animacji</label><div className="select-wrap"><select id="duration" value={duration} onChange={(event) => setDuration(event.target.value)}><option value="5">5 sekund</option><option value="8">8 sekund</option><option value="10">10 sekund</option><option value="15">15 sekund</option></select><ChevronDown size={14} /></div></div>
+                <div className="form-section"><label>Ustawienia</label><button type="button" className={noRepeat ? "toggle-setting enabled" : "toggle-setting"} onClick={() => setNoRepeat(!noRepeat)}><span className="toggle"><i /></span><span>Bez powtórzeń</span></button></div>
+              </div>
+              <div className="draw-preview">
+                <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
+                <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
+                <button className="draw-button" type="button" onClick={() => setNotice("Losowanie demonstracyjne jest wyłączone. Wynik będzie wybierany bezpiecznie na backendzie po integracji API.")} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
+                <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
+              </div>
+            </section>
+
+            <section className="panel-card chat-panel" id="czat">
+              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> LIVE DEMO</span></div>
+              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>Letni stream z widzami 🔥</strong><small>Przykładowa transmisja</small></div><button aria-label="Otwórz transmisję" onClick={() => setNotice("To przykładowa transmisja — nie jest jeszcze połączona z YouTube.")}><ArrowUpRight size={15} /></button></div>
+              <div className="chat-messages">
+                {chat.map((message, index) => <div className="chat-message" key={index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
+              </div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => setNotice("Ponowne łączenie będzie dostępne po integracji z YouTube API.")}><Play size={13} /> Połącz ponownie</button></div>
+            </section>
           </div>
-          <div className="floating-note"><span className="floating-icon"><Sparkles size={15} /></span><span><strong>Fair play</strong><small>Losowanie po stronie serwera</small></span><Check size={16} className="floating-check" /></div>
+
+          <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className="footer-dot" /> Wszystkie systemy działają</span><span>StreamDraw • 2026</span></footer>
         </div>
       </section>
-
-      <section className="feature-strip" id="jak-dziala">
-        <div className="feature"><span className="feature-icon"><Youtube size={19} /></span><div><strong>Połącz live'a</strong><p>Wklej link do publicznej transmisji.</p></div></div>
-        <div className="feature"><span className="feature-icon"><Sparkles size={19} /></span><div><strong>Ustaw zasady</strong><p>Wybierz słowo kluczowe i nagrodę.</p></div></div>
-        <div className="feature"><span className="feature-icon"><Clapperboard size={19} /></span><div><strong>Wylosuj zwycięzcę</strong><p>Pokaż wynik na streamie.</p></div></div>
-      </section>
-
-      <section className="security-note" id="bezpieczenstwo">
-        <div className="security-icon"><ShieldCheck size={21} /></div>
-        <div><strong>Bezpieczeństwo od samego początku</strong><p>Klucze API i prywatne dane pozostają na serwerze. Interfejs nie otrzymuje uprawnień administracyjnych.</p></div>
-        <a href="https://github.com/p1kaczowyyy-alt/StreamDraw/blob/main/docs/SECURITY-ARCHITECTURE.md" target="_blank" rel="noreferrer">Zasady bezpieczeństwa <ArrowRight size={14} /></a>
-      </section>
-
-      <footer className="footer">
-        <span>© 2026 StreamDraw</span>
-        <span>Darmowe losowania dla społeczności YouTube</span>
-        <a href="#jak-dziala">Jak to działa <ChevronDown size={13} /></a>
-      </footer>
     </main>
   );
 }
