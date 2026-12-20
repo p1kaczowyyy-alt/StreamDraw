@@ -1,0 +1,11 @@
+{
+  "name": "streamdraw",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @streamdraw/web dev",
+    "build": "pnpm --filter @streamdraw/web build",
+    "typecheck": "pnpm --filter @streamdraw/web typecheck"
+  }
+}
