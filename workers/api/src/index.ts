@@ -118,6 +118,87 @@ async function resolveYouTubeLive(rawUrl: string, apiKey: string): Promise<Respo
   };
 }
 
+interface ChatMessagePayload {
+  id: string;
+  authorChannelId: string;
+  authorName: string;
+  text: string;
+  publishedAt: string;
+}
+
+async function fetchLiveChatMessages(liveChatId: string, pageToken: string | null, apiKey: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (!/^[A-Za-z0-9_-]{8,256}$/.test(liveChatId)) {
+    return { status: 400, body: { error: "INVALID_CHAT_ID", message: "Nieprawidłowy identyfikator czatu." } };
+  }
+  if (pageToken && (pageToken.length > 2048 || !/^[A-Za-z0-9._~-]+$/.test(pageToken))) {
+    return { status: 400, body: { error: "INVALID_PAGE_TOKEN", message: "Nieprawidłowy token stronicowania." } };
+  }
+
+  const endpoint = new URL("https://www.googleapis.com/youtube/v3/liveChat/messages");
+  endpoint.searchParams.set("part", "snippet,authorDetails");
+  endpoint.searchParams.set("liveChatId", liveChatId);
+  endpoint.searchParams.set("maxResults", "200");
+  endpoint.searchParams.set("key", apiKey);
+  if (pageToken) endpoint.searchParams.set("pageToken", pageToken);
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" } });
+  } catch {
+    return { status: 502, body: { error: "YOUTUBE_UNAVAILABLE", message: "Nie udało się pobrać wiadomości z YouTube." } };
+  }
+
+  if (response.status === 403) {
+    return { status: 502, body: { error: "CHAT_UNAVAILABLE_OR_QUOTA", message: "YouTube nie pozwoliło odczytać czatu. Czat mógł zostać wyłączony albo osiągnięto limit API." } };
+  }
+  if (response.status === 404 || response.status === 400) {
+    return { status: 410, body: { error: "LIVE_CHAT_ENDED", message: "Czat tej transmisji nie jest już dostępny." } };
+  }
+  if (!response.ok) {
+    return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
+  }
+
+  const payload = await response.json() as {
+    nextPageToken?: string;
+    pollingIntervalMillis?: number;
+    items?: Array<{
+      id?: string;
+      snippet?: {
+        publishedAt?: string;
+        displayMessage?: string;
+        textMessageDetails?: { messageText?: string };
+        type?: string;
+      };
+      authorDetails?: {
+        channelId?: string;
+        displayName?: string;
+        isChatModerator?: boolean;
+        isChatOwner?: boolean;
+        isChatSponsor?: boolean;
+      };
+    }>;
+  };
+
+  const messages: ChatMessagePayload[] = (payload.items ?? [])
+    .filter((item) => item.snippet?.type === "textMessageEvent" && item.authorDetails?.channelId && item.id)
+    .map((item) => ({
+      id: item.id!,
+      authorChannelId: item.authorDetails!.channelId!,
+      authorName: item.authorDetails!.displayName ?? "Użytkownik YouTube",
+      text: item.snippet?.textMessageDetails?.messageText ?? item.snippet?.displayMessage ?? "",
+      publishedAt: item.snippet?.publishedAt ?? new Date().toISOString(),
+    }));
+
+  return {
+    status: 200,
+    body: {
+      messages,
+      nextPageToken: payload.nextPageToken ?? null,
+      pollingIntervalMillis: Math.min(Math.max(payload.pollingIntervalMillis ?? 5000, 1000), 30000),
+    },
+  };
+}
+
 interface ResponsePayload {
   status: number;
   body: Record<string, string>;
@@ -150,6 +231,30 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/api/youtube/chat" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      if (!env.YOUTUBE_API_KEY) {
+        return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze YouTube API." }, 503, origin, allowedOrigin);
+      }
+      const contentType = request.headers.get("Content-Type") ?? "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
+      }
+      let body: { liveChatId?: unknown; pageToken?: unknown };
+      try {
+        body = await request.json() as { liveChatId?: unknown; pageToken?: unknown };
+      } catch {
+        return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin);
+      }
+      if (typeof body.liveChatId !== "string" || (body.pageToken !== undefined && body.pageToken !== null && typeof body.pageToken !== "string")) {
+        return json({ error: "INVALID_REQUEST", message: "Wymagany jest liveChatId oraz opcjonalny pageToken." }, 400, origin, allowedOrigin);
+      }
+      const result = await fetchLiveChatMessages(body.liveChatId, body.pageToken ?? null, env.YOUTUBE_API_KEY);
+      return json(result.body, result.status, origin, allowedOrigin);
     }
 
     if (url.pathname === "/api/youtube/resolve" && request.method === "POST") {
