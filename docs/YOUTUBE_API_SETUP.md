@@ -55,5 +55,6 @@ Possible expected responses include:
 - The API key must remain a Cloudflare Worker secret.
 - CORS is configured for the exact frontend origin, but CORS is not authentication or rate limiting.
 - The frontend must never call Google APIs directly with the private project key.
-- This endpoint only resolves a public video and its active chat. It does not yet collect chat messages or select giveaway winners.
+- The resolve endpoint returns the active chat ID. The separate `POST /api/youtube/chat` endpoint accepts `{ "liveChatId": "...", "pageToken": "..." }` and returns text messages, the next page token, and YouTube's recommended polling interval. The dashboard uses that interval to request new messages and builds a participant list using channel IDs. It does not yet store sessions or select giveaway winners.
 - Add request rate limiting before opening the endpoint to unrestricted public traffic.
+\n## Before public launch\n\nThe chat endpoint currently has no per-IP or per-session rate limiter. Do not deploy it for unrestricted public use until rate limiting and abuse protection are configured. CORS is not an access-control mechanism and can be spoofed by non-browser clients. The endpoint must also be tested against real public streams and YouTube API quota behavior.\n
