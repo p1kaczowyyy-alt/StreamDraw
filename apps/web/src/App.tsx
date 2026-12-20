@@ -182,7 +182,7 @@ function App() {
       if (timer) clearTimeout(timer);
     };
   }, [connectedStream, keyword]);
-\n  function clearParticipants() {
+  function clearParticipants() {
     setParticipants([]);
     setNotice("Lista demonstracyjna została wyczyszczona.");
   }
