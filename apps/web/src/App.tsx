@@ -8,6 +8,8 @@ import {
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string };
 type ChatMessage = { name: string; message: string; time: string; color: string };
+type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected" };
+const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const initialParticipants: Participant[] = [
   { name: "KacperYT", message: "!join", time: "21:42:08", eligible: true, color: "violet" },
@@ -38,6 +40,9 @@ const colorClass = (color: string) => `avatar-${color}`;
 function App() {
   const [participants, setParticipants] = useState(initialParticipants);
   const [chat] = useState(initialChat);
+  const [streamUrl, setStreamUrl] = useState("");
+  const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "eligible" | "other">("all");
   const [keyword, setKeyword] = useState("!join");
@@ -56,9 +61,32 @@ function App() {
     return matchesQuery && matchesFilter;
   }), [participants, query, filter]);
 
-  function handleConnect(event: FormEvent<HTMLFormElement>) {
+  async function handleConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice("To jest demonstracyjny panel. Podłączenie YouTube uruchomimy po wdrożeniu bezpiecznego backendu.");
+    setNotice("");
+    setConnectedStream(null);
+    setConnecting(true);
+
+    try {
+      const response = await fetch(API_BASE_URL + "/api/youtube/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: streamUrl.trim() }),
+      });
+      const result = await response.json() as ConnectedStream & { error?: string; message?: string };
+
+      if (!response.ok) {
+        setNotice(result.message ?? "Nie udało się zweryfikować transmisji. Sprawdź link i spróbuj ponownie.");
+        return;
+      }
+
+      setConnectedStream(result);
+      setNotice("Transmisja została zweryfikowana. Odczyt wiadomości z czatu będzie kolejnym etapem integracji.");
+    } catch {
+      setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
+    } finally {
+      setConnecting(false);
+    }
   }
 
   function clearParticipants() {
@@ -113,9 +141,9 @@ function App() {
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
-            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>Wklej link do publicznego live'a, aby połączyć czat.</span></div>
-            <input aria-label="Link do transmisji" type="url" placeholder="https://youtube.com/watch?v=..." maxLength={500} />
-            <button type="submit" className="connect-button">Połącz transmisję <ArrowUpRight size={15} /></button>
+            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>{connectedStream ? "Transmisja zweryfikowana — czat oczekuje na integrację." : "Wklej link do publicznego live’a, aby sprawdzić transmisję."}</span></div>
+            <input aria-label="Link do transmisji" type="url" value={streamUrl} onChange={(event) => setStreamUrl(event.target.value)} placeholder="https://youtube.com/watch?v=..." maxLength={2048} required />
+            <button type="submit" className="connect-button" disabled={connecting}>{connecting ? "Sprawdzanie..." : "Sprawdź transmisję"} <ArrowUpRight size={15} /></button>
           </form>
 
           <div className="stats-row">
@@ -178,12 +206,12 @@ function App() {
             </section>
 
             <section className="panel-card chat-panel" id="czat">
-              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> LIVE DEMO</span></div>
-              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>Letni stream z widzami 🔥</strong><small>Przykładowa transmisja</small></div><button aria-label="Otwórz transmisję" onClick={() => setNotice("To przykładowa transmisja — nie jest jeszcze połączona z YouTube.")}><ArrowUpRight size={15} /></button></div>
+              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> {connectedStream ? "CHAT DEMO" : "LIVE DEMO"}</span></div>
+              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Letni stream z widzami 🔥"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Przykładowa transmisja • DEMO"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages">
                 {chat.map((message, index) => <div className="chat-message" key={index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
               </div>
-              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => setNotice("Ponowne łączenie będzie dostępne po integracji z YouTube API.")}><Play size={13} /> Połącz ponownie</button></div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => setNotice("Odczyt wiadomości z czatu zostanie dodany w następnym etapie.")}><Play size={13} /> Połącz ponownie</button></div>
             </section>
           </div>
 
