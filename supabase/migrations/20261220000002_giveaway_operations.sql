@@ -70,6 +70,7 @@ declare
   v_no_repeat boolean;
   v_status text;
   v_next_order integer;
+  v_inserted_count integer;
 begin
   if p_count < 1 or p_count > 10 then
     raise exception 'Winner count must be between 1 and 10';
@@ -121,6 +122,11 @@ begin
   select i.entry_id, e.display_name, i.draw_order, i.drawn_at
   from inserted i
   join public.giveaway_entries e on e.id = i.entry_id;
+
+  get diagnostics v_inserted_count = row_count;
+  if v_inserted_count = 0 then
+    raise exception 'No eligible entries';
+  end if;
 
   update public.giveaway_sessions
   set status = 'drawn', completed_at = now()
