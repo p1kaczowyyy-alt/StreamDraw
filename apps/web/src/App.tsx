@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
-  Activity, ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleHelp,
+  Activity, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
   Users, WandSparkles, Youtube
@@ -127,7 +127,7 @@ function App() {
 
           <div className="dashboard-grid">
             <section className="panel-card participants-panel" id="uczestnicy">
-              <div className="panel-heading"><div><h2><Users size={17} /> Uczestnicy</h2><p>Osoby, które napisały na czacie</p></div><button className="more-button" aria-label="Więcej opcji" onClick={clearParticipants}><MoreHorizontal size={19} /></button></div>
+              <div className="panel-heading"><div><h2><Users size={17} /> Uczestnicy</h2><p>Osoby, które napisały na czacie</p></div><button className="more-button" aria-label="Więcej opcji" onClick={() => setNotice("Listę uczestników możesz wyczyścić przyciskiem w stopce tej sekcji.")}><MoreHorizontal size={19} /></button></div>
               <div className="participant-summary"><div><strong>{eligibleCount}</strong><span>zakwalifikowanych</span></div><div><strong>{participants.length - eligibleCount}</strong><span>pozostałych</span></div><div><strong>{participants.length}</strong><span>łącznie</span></div></div>
               <div className="search-box"><Search size={16} /><input placeholder="Szukaj użytkownika..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></div>
               <div className="filter-tabs">
@@ -144,7 +144,7 @@ function App() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
               </div>
-              <div className="panel-footer"><span>Lista przykładowa • {filteredParticipants.length} wyników</span><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć przykłady</button></div>
+              <div className="panel-footer"><span>Lista przykładowa • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
