@@ -47,8 +47,8 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [x] Fundament frontendu i panel demonstracyjny.
 - [x] Backendowy endpoint do weryfikacji linku i aktywnego czatu YouTube.
 - [x] Formularz panelu korzysta z endpointu weryfikacji.
-- [ ] Pobieranie i aktualizowanie wiadomości czatu.
-- [ ] Historia sesji i losowań.
+- [x] Pobieranie i aktualizowanie wiadomości publicznego czatu.
+- [ ] Historia sesji i losowań (kolejny etap).
 - [ ] Losowanie zwycięzcy po stronie serwera.
 - [ ] Overlay OBS.
 
