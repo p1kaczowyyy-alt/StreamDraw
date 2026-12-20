@@ -54,6 +54,64 @@ function App() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [notice, setNotice] = useState("");
   const [showKeyword, setShowKeyword] = useState(true);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function initializeSession() {
+      try {
+        const savedToken = window.sessionStorage.getItem("streamdraw_session_token");
+        if (savedToken && /^[a-f0-9]{64}$/.test(savedToken)) {
+          if (!cancelled) {
+            setSessionToken(savedToken);
+            setSessionStatus("ready");
+          }
+          return;
+        }
+
+        const response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
+        if (!response.ok) throw new Error("Session endpoint unavailable");
+        const result = await response.json() as { sessionToken?: string };
+        if (!result.sessionToken || !/^[a-f0-9]{64}$/.test(result.sessionToken)) {
+          throw new Error("Invalid session response");
+        }
+        window.sessionStorage.setItem("streamdraw_session_token", result.sessionToken);
+        if (!cancelled) {
+          setSessionToken(result.sessionToken);
+          setSessionStatus("ready");
+        }
+      } catch {
+        if (!cancelled) setSessionStatus("unavailable");
+      }
+    }
+    void initializeSession();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function openHistory() {
+    if (!sessionToken) {
+      setNotice("Nie udało się przygotować prywatnej sesji. Sprawdź konfigurację API i Supabase.");
+      return;
+    }
+    try {
+      const response = await fetch(API_BASE_URL + "/api/history", {
+        headers: { Authorization: "Bearer " + sessionToken },
+      });
+      const result = await response.json() as {
+        streams?: unknown[];
+        giveaways?: unknown[];
+        message?: string;
+      };
+      if (!response.ok) {
+        setNotice(result.message ?? "Nie udało się pobrać historii losowań.");
+        return;
+      }
+      setNotice(`Historia: ${result.streams?.length ?? 0} transmisji i ${result.giveaways?.length ?? 0} losowań w tej przeglądarce.`);
+    } catch {
+      setNotice("Nie można połączyć się z historią StreamDraw. Sprawdź API.");
+    }
+  }
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const filteredParticipants = useMemo(() => participants.filter((person) => {
@@ -207,10 +265,10 @@ function App() {
           <a className="active" href="#panel"><Activity size={17} /> Panel losowania</a>
           <a href="#uczestnicy"><Users size={17} /> Uczestnicy <span className="nav-count">{eligibleCount}</span></a>
           <a href="#czat"><MessageCircle size={17} /> Czat na żywo</a>
-          <a href="#historia" onClick={(event) => { event.preventDefault(); setNotice("Historia pojawi się po uruchomieniu bazy danych i prywatnych sesji."); }}><History size={17} /> Historia losowań</a>
+          <a href="#historia" onClick={(event) => { event.preventDefault(); void openHistory(); }}><History size={17} /> Historia losowań</a>
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane demonstracyjne</small></div></div>
+          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>{sessionStatus === "ready" ? "Prywatna sesja" : "Sesja StreamDraw"}</strong><small>{sessionStatus === "ready" ? "Aktywna w tej karcie" : sessionStatus === "loading" ? "Łączenie..." : "API niedostępne"}</small></div></div>
           <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
           <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
         </div>
