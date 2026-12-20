@@ -81,8 +81,10 @@ function App() {
         return;
       }
 
+      setParticipants([]);
+      setChat([]);
       setConnectedStream(result);
-      setNotice("Transmisja została zweryfikowana. Odczyt wiadomości z czatu będzie kolejnym etapem integracji.");
+      setNotice("Połączono z transmisją. Pobieram wiadomości z publicznego czatu YouTube.");
     } catch {
       setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
@@ -184,7 +186,7 @@ function App() {
   }, [connectedStream, keyword]);
   function clearParticipants() {
     setParticipants([]);
-    setNotice("Lista demonstracyjna została wyczyszczona.");
+    setNotice("Lista uczestników została wyczyszczona.");
   }
 
   return (
@@ -257,7 +259,7 @@ function App() {
                 <button className={filter === "other" ? "selected" : ""} onClick={() => setFilter("other")}>Pozostali <span>{participants.length - eligibleCount}</span></button>
               </div>
               <div className="participant-list">
-                {filteredParticipants.map((person) => <div className="participant-row" key={person.name}>
+                {filteredParticipants.map((person) => <div className="participant-row" key={person.authorChannelId ?? person.name}>
                   <span className={`avatar ${colorClass(person.color)}`}>{person.name.slice(0, 1).toUpperCase()}</span>
                   <div className="participant-info"><strong>{person.name}</strong><span>{person.message}</span></div>
                   <span className={person.eligible ? "eligible-tag" : "not-eligible-tag"}>{person.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span>
@@ -265,7 +267,7 @@ function App() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
               </div>
-              <div className="panel-footer"><span>Lista przykładowa • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Lista demonstracyjna"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
