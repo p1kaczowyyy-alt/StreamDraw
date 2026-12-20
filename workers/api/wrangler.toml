@@ -1,0 +1,7 @@
+name = "streamdraw-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-09"
+
+[vars]
+# Exact public frontend origin. Replace with the deployed site origin before production.
+ALLOWED_ORIGIN = "http://localhost:5173"
