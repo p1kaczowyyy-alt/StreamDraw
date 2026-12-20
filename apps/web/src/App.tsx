@@ -8,7 +8,8 @@ import {
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
 type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
-type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected" };
+type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected"; streamSessionId?: string; giveawaySessionId?: string };
+type HistoryData = { streams: Array<{ id: string; video_title: string; channel_title: string; connected_at: string }>; giveaways: Array<{ id: string; stream_session_id: string; prize: string; keyword: string; status: string; created_at: string; completed_at: string | null }>; winners: Array<{ id: string; giveaway_session_id: string; draw_order: number; drawn_at: string; entry: { display_name: string; youtube_author_channel_id: string } | null }> };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const initialParticipants: Participant[] = [
@@ -54,6 +55,93 @@ function App() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [notice, setNotice] = useState("");
   const [showKeyword, setShowKeyword] = useState(true);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyData, setHistoryData] = useState<HistoryData | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function initializeSession() {
+      try {
+        const savedToken = window.sessionStorage.getItem("streamdraw_session_token");
+        if (savedToken && /^[a-f0-9]{64}$/.test(savedToken)) {
+          if (!cancelled) {
+            setSessionToken(savedToken);
+            setSessionStatus("ready");
+          }
+          return;
+        }
+
+        const response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
+        if (!response.ok) throw new Error("Session endpoint unavailable");
+        const result = await response.json() as { sessionToken?: string };
+        if (!result.sessionToken || !/^[a-f0-9]{64}$/.test(result.sessionToken)) {
+          throw new Error("Invalid session response");
+        }
+        window.sessionStorage.setItem("streamdraw_session_token", result.sessionToken);
+        if (!cancelled) {
+          setSessionToken(result.sessionToken);
+          setSessionStatus("ready");
+        }
+      } catch {
+        if (!cancelled) setSessionStatus("unavailable");
+      }
+    }
+    void initializeSession();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function openHistory() {
+    setHistoryOpen(true);
+    if (!sessionToken) {
+      setNotice("Nie udało się przygotować prywatnej sesji. Sprawdź konfigurację API i Supabase.");
+      return;
+    }
+    setHistoryLoading(true);
+    try {
+      const response = await fetch(API_BASE_URL + "/api/history", {
+        headers: { Authorization: "Bearer " + sessionToken },
+      });
+      const result = await response.json() as Partial<HistoryData> & { message?: string };
+      if (!response.ok) {
+        setNotice(result.message ?? "Nie udało się pobrać historii losowań.");
+        return;
+      }
+      setHistoryData({ streams: result.streams ?? [], giveaways: result.giveaways ?? [], winners: result.winners ?? [] });
+    } catch {
+      setNotice("Nie można połączyć się z historią StreamDraw. Sprawdź API.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function handleDraw() {
+    if (!sessionToken || !connectedStream?.giveawaySessionId) {
+      setNotice("Najpierw połącz transmisję z aktywną sesją StreamDraw.");
+      return;
+    }
+    try {
+      const response = await fetch(API_BASE_URL + "/api/giveaways/draw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+        body: JSON.stringify({ giveawaySessionId: connectedStream.giveawaySessionId, count: 1 }),
+      });
+      const result = await response.json() as {
+        winners?: Array<{ display_name: string; draw_order: number }>;
+        message?: string;
+      };
+      if (!response.ok) {
+        setNotice(result.message ?? "Nie udało się wylosować zwycięzcy.");
+        return;
+      }
+      const winner = result.winners?.[0];
+      setNotice(winner ? "Zwycięzca: " + winner.display_name : "Nie znaleziono zwycięzcy.");
+    } catch {
+      setNotice("Nie można połączyć się z usługą losowania. Spróbuj ponownie.");
+    }
+  }
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const filteredParticipants = useMemo(() => participants.filter((person) => {
@@ -81,10 +169,49 @@ function App() {
         return;
       }
 
+      let savedStreamSessionId: string | undefined;
+      let savedGiveawaySessionId: string | undefined;
+      if (sessionToken) {
+        try {
+          const streamResponse = await fetch(API_BASE_URL + "/api/streams", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+            body: JSON.stringify({
+              videoId: result.videoId,
+              liveChatId: result.liveChatId,
+              title: result.title,
+              channelTitle: result.channelTitle,
+            }),
+          });
+          const streamData = await streamResponse.json() as { streamSessionId?: string };
+          if (streamResponse.ok && streamData.streamSessionId) {
+            savedStreamSessionId = streamData.streamSessionId;
+            const giveawayResponse = await fetch(API_BASE_URL + "/api/giveaways", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+              body: JSON.stringify({
+                streamSessionId: savedStreamSessionId,
+                prize,
+                keyword,
+                animation,
+                durationSeconds: Number(duration),
+                noRepeat,
+              }),
+            });
+            const giveawayData = await giveawayResponse.json() as { giveawaySessionId?: string };
+            if (giveawayResponse.ok) savedGiveawaySessionId = giveawayData.giveawaySessionId;
+          }
+        } catch {
+          // The live chat can still be used if history storage is temporarily unavailable.
+        }
+      }
+
       setParticipants([]);
       setChat([]);
-      setConnectedStream(result);
-      setNotice("Połączono z transmisją. Pobieram wiadomości z publicznego czatu YouTube.");
+      setConnectedStream({ ...result, streamSessionId: savedStreamSessionId, giveawaySessionId: savedGiveawaySessionId });
+      setNotice(savedStreamSessionId
+        ? "Połączono z transmisją. Sesja i konfiguracja losowania zostały zapisane w historii."
+        : "Połączono z transmisją. Historia nie została zapisana — sprawdź połączenie z Supabase.");
     } catch {
       setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
@@ -136,6 +263,28 @@ function App() {
         };
 
         if (incoming.length) {
+          if (sessionToken && connectedStream.giveawaySessionId) {
+            const entryByChannel = new Map<string, { youtubeAuthorChannelId: string; displayName: string; lastMessage: string; eligible: boolean }>();
+            for (const item of incoming) {
+              if (!item.authorChannelId) continue;
+              entryByChannel.set(item.authorChannelId, {
+                youtubeAuthorChannelId: item.authorChannelId,
+                displayName: item.authorName,
+                lastMessage: item.text,
+                eligible: item.text.trim().toLocaleLowerCase() === keyword.trim().toLocaleLowerCase(),
+              });
+            }
+            if (entryByChannel.size) {
+              void fetch(API_BASE_URL + "/api/giveaways/entries", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+                body: JSON.stringify({
+                  giveawaySessionId: connectedStream.giveawaySessionId,
+                  entries: Array.from(entryByChannel.values()),
+                }),
+              }).catch(() => undefined);
+            }
+          }
           setChat((previous) => {
             const known = new Set(previous.map((item) => item.id).filter(Boolean));
             const fresh = incoming.filter((item) => !known.has(item.id)).map((item, index) => ({
@@ -183,7 +332,7 @@ function App() {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [connectedStream, keyword]);
+  }, [connectedStream, keyword, sessionToken]);
   function clearParticipants() {
     setParticipants([]);
     setNotice("Lista uczestników została wyczyszczona.");
@@ -207,10 +356,10 @@ function App() {
           <a className="active" href="#panel"><Activity size={17} /> Panel losowania</a>
           <a href="#uczestnicy"><Users size={17} /> Uczestnicy <span className="nav-count">{eligibleCount}</span></a>
           <a href="#czat"><MessageCircle size={17} /> Czat na żywo</a>
-          <a href="#historia" onClick={(event) => { event.preventDefault(); setNotice("Historia pojawi się po uruchomieniu bazy danych i prywatnych sesji."); }}><History size={17} /> Historia losowań</a>
+          <a href="#historia" onClick={(event) => { event.preventDefault(); void openHistory(); }}><History size={17} /> Historia losowań</a>
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane demonstracyjne</small></div></div>
+          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>{sessionStatus === "ready" ? "Prywatna sesja" : "Sesja StreamDraw"}</strong><small>{sessionStatus === "ready" ? "Aktywna w tej karcie" : sessionStatus === "loading" ? "Łączenie..." : "API niedostępne"}</small></div></div>
           <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
           <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
         </div>
@@ -233,6 +382,23 @@ function App() {
           </div>
 
           {notice && <div className="notice-banner"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
+
+          {historyOpen && <section className="panel-card history-panel" id="historia">
+            <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Transmisje i zwycięzcy zapisani w tej przeglądarce</p></div><button className="more-button" aria-label="Zamknij historię" onClick={() => setHistoryOpen(false)}>×</button></div>
+            {historyLoading ? <div className="history-empty">Wczytywanie historii...</div> : !historyData || historyData.giveaways.length === 0
+              ? <div className="history-empty"><History size={24} /><strong>Brak zapisanych losowań</strong><span>Po zakończeniu pierwszego losowania pojawi się ono tutaj.</span></div>
+              : <div className="history-list">
+                {historyData.giveaways.map((giveaway) => {
+                  const stream = historyData.streams.find((item) => item.id === giveaway.stream_session_id);
+                  const winners = historyData.winners.filter((item) => item.giveaway_session_id === giveaway.id);
+                  return <article className="history-item" key={giveaway.id}>
+                    <div className="history-item-top"><div><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{stream?.video_title ?? "Transmisja YouTube"}</span></div><span className={giveaway.status === "drawn" ? "history-status done" : "history-status"}>{giveaway.status === "drawn" ? "Zakończone" : giveaway.status === "closed" ? "Zamknięte" : "W toku"}</span></div>
+                    <div className="history-meta"><span>{new Date(giveaway.created_at).toLocaleString("pl-PL")}</span><span>Kod: {giveaway.keyword}</span><span>{stream?.channel_title ?? "Kanał YouTube"}</span></div>
+                    {winners.length > 0 && <div className="history-winners"><strong><Trophy size={14} /> Zwycięzcy</strong>{winners.map((winner) => <span key={winner.id}>{winner.draw_order}. {winner.entry?.display_name ?? "Użytkownik YouTube"}</span>)}</div>}
+                  </article>;
+                })}
+              </div>}
+          </section>}
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
@@ -295,7 +461,7 @@ function App() {
               <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
-                <button className="draw-button" type="button" onClick={() => setNotice("Losowanie demonstracyjne jest wyłączone. Wynik będzie wybierany bezpiecznie na backendzie po integracji API.")} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
+                <button className="draw-button" type="button" onClick={() => { void handleDraw(); }} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
                 <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
               </div>
             </section>
