@@ -40,7 +40,7 @@ Przykład:
 VITE_API_BASE_URL=https://twoj-worker.twoje-konto.workers.dev
 ```
 
-Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API_KEY`. Nigdy nie umieszczaj go w zmiennych `VITE_*`, w repozytorium ani w kodzie przeglądarki. Szczegóły: [docs/YOUTUBE_API_SETUP.md](docs/YOUTUBE_API_SETUP.md).
+Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API_KEY`. Nigdy nie umieszczaj go w zmiennych `VITE_*`, w repozytorium ani w kodzie przeglądarki. Szczegóły: [docs/YOUTUBE_API_SETUP.md](docs/YOUTUBE_API_SETUP.md). Architektura historii bez konta: [docs/HISTORY-AND-SESSIONS.md](docs/HISTORY-AND-SESSIONS.md).
 
 ## Status
 
@@ -48,7 +48,7 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [x] Backendowy endpoint do weryfikacji linku i aktywnego czatu YouTube.
 - [x] Formularz panelu korzysta z endpointu weryfikacji.
 - [x] Pobieranie i aktualizowanie wiadomości publicznego czatu.
-- [ ] Historia sesji i losowań (kolejny etap).
+- [x] Schemat bazy dla anonimowych sesji i historii (endpointy są kolejnym etapem).
 - [ ] Losowanie zwycięzcy po stronie serwera.
 - [ ] Overlay OBS.
 
