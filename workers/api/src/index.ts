@@ -1,6 +1,8 @@
 interface Env {
   ALLOWED_ORIGIN: string;
   YOUTUBE_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -199,6 +201,64 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
   };
 }
 
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function randomSessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function supabaseRequest(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  const base = env.SUPABASE_URL.replace(/\\/$/, "");
+  const headers = new Headers(init.headers);
+  headers.set("apikey", env.SUPABASE_SERVICE_ROLE_KEY);
+  headers.set("Authorization", "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY);
+  headers.set("Content-Type", "application/json");
+  headers.set("Accept", "application/json");
+  return fetch(base + "/rest/v1/" + path, { ...init, headers });
+}
+
+async function authorizeSession(request: Request, env: Env): Promise<string | null> {
+  const authorization = request.headers.get("Authorization") ?? "";
+  const match = authorization.match(/^Bearer ([a-f0-9]{64})$/);
+  if (!match) return null;
+  const tokenHash = await sha256Hex(match[1]);
+  const response = await supabaseRequest(
+    env,
+    "streamer_sessions?select=id,expires_at,revoked_at&token_hash=eq." + tokenHash + "&limit=1",
+  );
+  if (!response.ok) throw new Error("SUPABASE_REQUEST_FAILED");
+  const rows = await response.json() as Array<{ id: string; expires_at: string; revoked_at: string | null }>;
+  const session = rows[0];
+  if (!session || session.revoked_at || Date.parse(session.expires_at) <= Date.now()) return null;
+
+  await supabaseRequest(env, "streamer_sessions?id=eq." + session.id, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ last_seen_at: new Date().toISOString() }),
+  });
+  return session.id;
+}
+
+async function createAnonymousSession(env: Env): Promise<{ token: string; expiresAt: string }> {
+  const token = randomSessionToken();
+  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 90).toISOString();
+  const response = await supabaseRequest(env, "streamer_sessions", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ token_hash: await sha256Hex(token), expires_at: expiresAt }),
+  });
+  if (!response.ok) throw new Error("SUPABASE_INSERT_FAILED");
+  return { token, expiresAt };
+}
+
 interface ResponsePayload {
   status: number;
   body: Record<string, string>;
@@ -228,6 +288,48 @@ export default {
     }
 
     const url = new URL(request.url);
+
+
+    if (url.pathname === "/api/session" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      try {
+        const session = await createAnonymousSession(env);
+        return json({ sessionToken: session.token, expiresAt: session.expiresAt }, 201, origin, allowedOrigin);
+      } catch {
+        return json({ error: "SESSION_CREATION_FAILED", message: "Nie udało się utworzyć sesji. Sprawdź konfigurację Supabase." }, 503, origin, allowedOrigin);
+      }
+    }
+
+    if (url.pathname === "/api/history" && request.method === "GET") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      try {
+        const sessionId = await authorizeSession(request, env);
+        if (!sessionId) return json({ error: "SESSION_UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const streamsResponse = await supabaseRequest(
+          env,
+          "stream_sessions?select=id,youtube_video_id,video_title,channel_title,connected_at,disconnected_at&streamer_session_id=eq." + sessionId + "&order=connected_at.desc&limit=50",
+        );
+        if (!streamsResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const streams = await streamsResponse.json() as Array<Record<string, unknown>>;
+        const streamIds = streams.map((stream) => stream.id).filter((id): id is string => typeof id === "string");
+        if (streamIds.length === 0) return json({ streams: [], giveaways: [] }, 200, origin, allowedOrigin);
+
+        const ids = streamIds.join(",");
+        const giveawaysResponse = await supabaseRequest(
+          env,
+          "giveaway_sessions?select=id,stream_session_id,prize,keyword,animation,duration_seconds,no_repeat,status,created_at,completed_at&stream_session_id=in.(" + ids + ")&order=created_at.desc&limit=100",
+        );
+        if (!giveawaysResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const giveaways = await giveawaysResponse.json();
+        return json({ streams, giveaways }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "HISTORY_UNAVAILABLE", message: "Nie udało się pobrać historii losowań." }, 503, origin, allowedOrigin);
+      }
+    }
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
