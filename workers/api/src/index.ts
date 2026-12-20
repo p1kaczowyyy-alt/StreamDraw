@@ -22,7 +22,7 @@ function json(data: unknown, status: number, origin: string | null, allowedOrigi
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
     headers.set("Vary", "Origin");
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Content-Type");
+    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
 
   return new Response(JSON.stringify(data), { status, headers });
