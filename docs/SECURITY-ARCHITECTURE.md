@@ -53,3 +53,10 @@ Overlay otrzyma osobny token tylko do odczytu, ograniczony do jednego losowania.
 ## Przed publikacją
 
 Przed wdrożeniem produkcyjnym wymagane są testy dostępu między sesjami, testy manipulowania żądaniami, kontrola RLS, limity zapytań, weryfikacja CORS i przegląd sekretów w historii Git.
+
+
+## Stan implementacji sesji (2026-12-20)
+
+Schemat SQL dla sesji anonimowych, transmisji, losowań, wpisów, zwycięzców i tokenów OBS znajduje się w `supabase/migrations/20261220000001_initial_history_schema.sql`. RLS jest włączone, a role przeglądarkowe nie otrzymują uprawnień do tych tabel. Endpointy backendowe do sesji i historii nie są jeszcze wdrożone — sama migracja nie oznacza, że historia działa w panelu.
+
+Przed wdrożeniem należy dodać walidację tokenów na backendzie, limity prób, limity rozmiaru żądań i testy izolacji. Preferowane jest `HttpOnly; Secure; SameSite` cookie na wspólnej domenie aplikacji i API. Nie należy przechowywać sekretu sesji w `localStorage`.
