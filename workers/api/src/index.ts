@@ -431,13 +431,16 @@ export default {
           eligible: entry.eligible,
         }));
         if (entries.length !== body.entries.length) return json({ error: "INVALID_ENTRIES" }, 400, origin, allowedOrigin);
+        const uniqueEntries = Array.from(
+          new Map(entries.map((entry) => [entry.youtube_author_channel_id, entry])).values(),
+        );
 
         const response = await supabaseRequest(env, "rpc/upsert_giveaway_entries", {
           method: "POST",
-          body: JSON.stringify({ p_giveaway_session_id: body.giveawaySessionId, p_entries: entries }),
+          body: JSON.stringify({ p_giveaway_session_id: body.giveawaySessionId, p_entries: uniqueEntries }),
         });
         if (!response.ok) throw new Error("SUPABASE_UPSERT_FAILED");
-        return json({ saved: entries.length }, 200, origin, allowedOrigin);
+        return json({ saved: uniqueEntries.length }, 200, origin, allowedOrigin);
       } catch {
         return json({ error: "ENTRIES_SAVE_FAILED", message: "Nie udało się zapisać uczestników losowania." }, 503, origin, allowedOrigin);
       }
