@@ -2,14 +2,14 @@
 
 ## Co jest już przygotowane
 
-Migracja `supabase/migrations/20261220000001_initial_history_schema.sql` tworzy tabele dla:
+Pierwsza migracja `supabase/migrations/20261220000001_initial_history_schema.sql` tworzy tabele dla:
 - anonimowych sesji streamera,
 - połączeń z transmisjami YouTube,
 - konfiguracji losowań,
 - uczestników i zwycięzców,
 - osobnych tokenów tylko do odczytu dla overlayu OBS.
 
-Tabele mają włączone RLS i nie mają polityk dla klienta. Role `anon` i `authenticated` nie dostają bezpośredniego dostępu. Docelowo wszystkie operacje przeprowadza Cloudflare Worker przy użyciu sekretu Supabase service-role.
+Tabele mają włączone RLS i nie mają polityk dla klienta. Role `anon` i `authenticated` nie dostają bezpośredniego dostępu. Wszystkie operacje przeprowadza Cloudflare Worker przy użyciu sekretu Supabase service-role. Druga migracja `20261220000002_giveaway_operations.sql` dodaje bezpieczny upsert uczestników i transakcyjne losowanie zwycięzców.
 
 ## Model dostępu bez logowania
 
@@ -30,7 +30,7 @@ Docelowo najlepszym rozwiązaniem będzie ciasteczko `HttpOnly; Secure; SameSite
 
 1. Utwórz projekt Supabase.
 2. Otwórz SQL Editor w panelu Supabase.
-3. Wykonaj zawartość migracji z repozytorium.
+3. Wykonaj kolejno obie migracje z folderu `supabase/migrations` (najpierw `20261220000001`, potem `20261220000002`).
 4. Nie wklejaj klucza service-role do repozytorium ani do rozmowy.
 5. Później dodamy go w Cloudflare jako sekret Worker `SUPABASE_SERVICE_ROLE_KEY`, razem z `SUPABASE_URL`.
 
@@ -49,6 +49,7 @@ Endpoint `POST /api/session` tworzy anonimową sesję i zwraca jednorazowo token
 - [x] Schemat tabel i indeksów.
 - [x] RLS włączone i brak dostępu z przeglądarki.
 - [x] Endpoint tworzenia i autoryzacji sesji.
-- [ ] Zapisywanie połączeń, uczestników i losowań.
-- [ ] Widok historii w panelu.
-- [ ] Testy izolacji danych między sesjami.
+- [x] Zapisywanie połączeń z transmisjami i konfiguracji losowań.
+- [x] Zapisywanie uczestników oraz serwerowe, transakcyjne losowanie zwycięzcy.
+- [ ] Pełny widok historii w panelu (obecnie działa pobieranie i podsumowanie liczby zapisów).
+- [ ] Testy izolacji danych między sesjami i pełny test wdrożeniowy.
