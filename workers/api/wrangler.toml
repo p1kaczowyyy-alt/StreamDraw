@@ -1,4 +1,4 @@
-name = "streamdraw-api"
+name = "streamdraw"
 main = "src/index.ts"
 compatibility_date = "2025-01-09"
 
