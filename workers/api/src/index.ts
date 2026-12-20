@@ -511,7 +511,7 @@ export default {
         if (!streamsResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
         const streams = await streamsResponse.json() as Array<Record<string, unknown>>;
         const streamIds = streams.map((stream) => stream.id).filter((id): id is string => typeof id === "string");
-        if (streamIds.length === 0) return json({ streams: [], giveaways: [] }, 200, origin, allowedOrigin);
+        if (streamIds.length === 0) return json({ streams: [], giveaways: [], winners: [] }, 200, origin, allowedOrigin);
 
         const ids = streamIds.join(",");
         const giveawaysResponse = await supabaseRequest(
@@ -519,8 +519,17 @@ export default {
           "giveaway_sessions?select=id,stream_session_id,prize,keyword,animation,duration_seconds,no_repeat,status,created_at,completed_at&stream_session_id=in.(" + ids + ")&order=created_at.desc&limit=100",
         );
         if (!giveawaysResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
-        const giveaways = await giveawaysResponse.json();
-        return json({ streams, giveaways }, 200, origin, allowedOrigin);
+        const giveaways = await giveawaysResponse.json() as Array<Record<string, unknown>>;
+        const giveawayIds = giveaways.map((giveaway) => giveaway.id).filter((id) => typeof id === "string");
+        if (giveawayIds.length === 0) return json({ streams, giveaways, winners: [] }, 200, origin, allowedOrigin);
+
+        const winnersResponse = await supabaseRequest(
+          env,
+          "giveaway_winners?select=id,giveaway_session_id,draw_order,drawn_at,entry:giveaway_entries(display_name,youtube_author_channel_id)&giveaway_session_id=in.(" + giveawayIds.join(",") + ")&order=drawn_at.desc",
+        );
+        if (!winnersResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const winners = await winnersResponse.json();
+        return json({ streams, giveaways, winners }, 200, origin, allowedOrigin);
       } catch {
         return json({ error: "HISTORY_UNAVAILABLE", message: "Nie udało się pobrać historii losowań." }, 503, origin, allowedOrigin);
       }
