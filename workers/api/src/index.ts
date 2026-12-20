@@ -1,6 +1,10 @@
+import { createSecret, hashSecret, insertRow, selectRows } from "./supabase";
+
 interface Env {
   ALLOWED_ORIGIN: string;
   YOUTUBE_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -289,6 +293,75 @@ export default {
 
       const result = await resolveYouTubeLive(body.url, env.YOUTUBE_API_KEY);
       return json(result.body, result.status, origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/api/session" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+        return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze historii StreamDraw." }, 503, origin, allowedOrigin);
+      }
+
+      try {
+        const token = createSecret();
+        const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+        await insertRow(env, "streamer_sessions", {
+          token_hash: await hashSecret(token),
+          expires_at: expiresAt,
+        });
+        return json({ sessionToken: token, expiresAt }, 201, origin, allowedOrigin);
+      } catch {
+        return json({ error: "SESSION_CREATE_FAILED", message: "Nie udało się utworzyć prywatnej sesji. Spróbuj ponownie." }, 502, origin, allowedOrigin);
+      }
+    }
+
+    if (url.pathname === "/api/history" && request.method === "GET") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+        return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze historii StreamDraw." }, 503, origin, allowedOrigin);
+      }
+
+      const authorization = request.headers.get("Authorization") ?? "";
+      const match = /^Bearer ([a-f0-9]{64})$/.exec(authorization);
+      if (!match) {
+        return json({ error: "UNAUTHORIZED", message: "Brak lub nieprawidłowy token sesji." }, 401, origin, allowedOrigin);
+      }
+
+      try {
+        const tokenHash = await hashSecret(match[1]);
+        const sessions = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id",
+          token_hash: `eq.${tokenHash}`,
+          expires_at: `gt.${new Date().toISOString()}`,
+          revoked_at: "is.null",
+          limit: "1",
+        });
+        if (!sessions[0]) {
+          return json({ error: "SESSION_EXPIRED", message: "Sesja wygasła lub została unieważniona." }, 401, origin, allowedOrigin);
+        }
+
+        const streams = await selectRows<Record<string, unknown>>(env, "stream_sessions", {
+          select: "id,youtube_video_id,video_title,channel_title,connected_at,disconnected_at",
+          streamer_session_id: `eq.${sessions[0].id}`,
+          order: "connected_at.desc",
+          limit: "100",
+        });
+        const history = await Promise.all(streams.map(async (stream) => {
+          const giveaways = await selectRows<Record<string, unknown>>(env, "giveaway_sessions", {
+            select: "id,prize,keyword,animation,duration_seconds,status,created_at,completed_at",
+            stream_session_id: `eq.${String(stream.id)}`,
+            order: "created_at.desc",
+            limit: "100",
+          });
+          return { ...stream, giveaways };
+        }));
+        return json({ history }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "HISTORY_READ_FAILED", message: "Nie udało się pobrać historii losowań." }, 502, origin, allowedOrigin);
+      }
     }
 
     return json({ error: "Not found" }, 404, origin, allowedOrigin);
