@@ -1,5 +1,6 @@
 interface Env {
   ALLOWED_ORIGIN: string;
+  YOUTUBE_API_KEY?: string;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -23,6 +24,103 @@ function json(data: unknown, status: number, origin: string | null, allowedOrigi
   }
 
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+function extractVideoId(rawUrl: string): string | null {
+  if (rawUrl.length > 2048) return null;
+
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+
+  const host = url.hostname.toLowerCase();
+  const youtubeHosts = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"]);
+  let candidate: string | null = null;
+
+  if (host === "youtu.be") {
+    candidate = url.pathname.split("/").filter(Boolean)[0] ?? null;
+  } else if (youtubeHosts.has(host)) {
+    if (url.pathname === "/watch") {
+      candidate = url.searchParams.get("v");
+    } else {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (["live", "embed", "shorts"].includes(parts[0] ?? "")) {
+        candidate = parts[1] ?? null;
+      }
+    }
+  }
+
+  return candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+}
+
+async function resolveYouTubeLive(rawUrl: string, apiKey: string): Promise<ResponsePayload> {
+  const videoId = extractVideoId(rawUrl);
+  if (!videoId) {
+    return { status: 400, body: { error: "INVALID_YOUTUBE_URL", message: "Wklej poprawny link do filmu lub transmisji YouTube." } };
+  }
+
+  const endpoint = new URL("https://www.googleapis.com/youtube/v3/videos");
+  endpoint.searchParams.set("part", "snippet,liveStreamingDetails");
+  endpoint.searchParams.set("id", videoId);
+  endpoint.searchParams.set("key", apiKey);
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" } });
+  } catch {
+    return { status: 502, body: { error: "YOUTUBE_UNAVAILABLE", message: "Nie udało się połączyć z YouTube. Spróbuj ponownie." } };
+  }
+
+  if (response.status === 403) {
+    return { status: 502, body: { error: "YOUTUBE_API_UNAVAILABLE", message: "YouTube API odrzuciło zapytanie. Administrator musi sprawdzić klucz API lub limit." } };
+  }
+  if (!response.ok) {
+    return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
+  }
+
+  const payload = await response.json() as {
+    items?: Array<{
+      snippet?: { title?: string; channelTitle?: string; liveBroadcastContent?: string };
+      liveStreamingDetails?: { activeLiveChatId?: string };
+    }>;
+  };
+  const video = payload.items?.[0];
+
+  if (!video) {
+    return { status: 404, body: { error: "VIDEO_NOT_FOUND", message: "Nie znaleziono filmu o podanym identyfikatorze." } };
+  }
+
+  const liveChatId = video.liveStreamingDetails?.activeLiveChatId;
+  if (!liveChatId) {
+    return {
+      status: 422,
+      body: {
+        error: "LIVE_CHAT_UNAVAILABLE",
+        message: "Ta transmisja nie ma obecnie dostępnego czatu na żywo. Upewnij się, że stream trwa i czat jest włączony.",
+      },
+    };
+  }
+
+  return {
+    status: 200,
+    body: {
+      videoId,
+      title: video.snippet?.title ?? "Transmisja YouTube",
+      channelTitle: video.snippet?.channelTitle ?? "Nieznany kanał",
+      liveChatId,
+      status: "connected",
+    },
+  };
+}
+
+interface ResponsePayload {
+  status: number;
+  body: Record<string, string>;
 }
 
 export default {
@@ -52,6 +150,40 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
+    }
+
+    if (url.pathname === "/api/youtube/resolve" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+
+      if (!env.YOUTUBE_API_KEY) {
+        return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze YouTube API." }, 503, origin, allowedOrigin);
+      }
+
+      const contentType = request.headers.get("Content-Type") ?? "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
+      }
+
+      const contentLength = Number(request.headers.get("Content-Length") ?? "0");
+      if (contentLength > 4096) {
+        return json({ error: "REQUEST_TOO_LARGE" }, 413, origin, allowedOrigin);
+      }
+
+      let body: { url?: unknown };
+      try {
+        body = await request.json() as { url?: unknown };
+      } catch {
+        return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin);
+      }
+
+      if (typeof body.url !== "string" || body.url.length > 2048) {
+        return json({ error: "INVALID_REQUEST", message: "Pole url jest wymagane." }, 400, origin, allowedOrigin);
+      }
+
+      const result = await resolveYouTubeLive(body.url, env.YOUTUBE_API_KEY);
+      return json(result.body, result.status, origin, allowedOrigin);
     }
 
     return json({ error: "Not found" }, 404, origin, allowedOrigin);
