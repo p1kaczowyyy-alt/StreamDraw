@@ -8,7 +8,7 @@ import {
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
 type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
-type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected" };
+type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected"; streamSessionId?: string; giveawaySessionId?: string };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const initialParticipants: Participant[] = [
@@ -139,10 +139,49 @@ function App() {
         return;
       }
 
+      let savedStreamSessionId: string | undefined;
+      let savedGiveawaySessionId: string | undefined;
+      if (sessionToken) {
+        try {
+          const streamResponse = await fetch(API_BASE_URL + "/api/streams", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+            body: JSON.stringify({
+              videoId: result.videoId,
+              liveChatId: result.liveChatId,
+              title: result.title,
+              channelTitle: result.channelTitle,
+            }),
+          });
+          const streamData = await streamResponse.json() as { streamSessionId?: string };
+          if (streamResponse.ok && streamData.streamSessionId) {
+            savedStreamSessionId = streamData.streamSessionId;
+            const giveawayResponse = await fetch(API_BASE_URL + "/api/giveaways", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+              body: JSON.stringify({
+                streamSessionId: savedStreamSessionId,
+                prize,
+                keyword,
+                animation,
+                durationSeconds: Number(duration),
+                noRepeat,
+              }),
+            });
+            const giveawayData = await giveawayResponse.json() as { giveawaySessionId?: string };
+            if (giveawayResponse.ok) savedGiveawaySessionId = giveawayData.giveawaySessionId;
+          }
+        } catch {
+          // The live chat can still be used if history storage is temporarily unavailable.
+        }
+      }
+
       setParticipants([]);
       setChat([]);
-      setConnectedStream(result);
-      setNotice("Połączono z transmisją. Pobieram wiadomości z publicznego czatu YouTube.");
+      setConnectedStream({ ...result, streamSessionId: savedStreamSessionId, giveawaySessionId: savedGiveawaySessionId });
+      setNotice(savedStreamSessionId
+        ? "Połączono z transmisją. Sesja i konfiguracja losowania zostały zapisane w historii."
+        : "Połączono z transmisją. Historia nie została zapisana — sprawdź połączenie z Supabase.");
     } catch {
       setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
