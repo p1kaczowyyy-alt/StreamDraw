@@ -347,7 +347,7 @@ export default {
           animation?: unknown; durationSeconds?: unknown; noRepeat?: unknown;
         };
         if (
-          typeof body.streamSessionId !== "string" ||
+          typeof body.streamSessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.streamSessionId) ||
           typeof body.prize !== "string" || body.prize.length > 80 ||
           typeof body.keyword !== "string" || body.keyword.length < 1 || body.keyword.length > 24 ||
           (body.animation !== "wheel" && body.animation !== "case") ||
