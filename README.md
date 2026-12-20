@@ -30,12 +30,26 @@ pnpm dev
 
 Frontend działa domyślnie pod adresem `http://localhost:5173`.
 
-## Zmienne środowiskowe
+## Konfiguracja API
 
-Frontend może zawierać wyłącznie wartości przeznaczone do publicznego użycia. Każda zmienna z prefiksem `VITE_` trafia do kodu przeglądarki — **nigdy nie umieszczaj tam kluczy API, haseł ani tokenów**.
+Frontend komunikuje się z backendem przez `VITE_API_BASE_URL`. Jest to publiczny adres API, a nie sekret. Lokalnie możesz ustawić go w pliku `apps/web/.env.local`; w Cloudflare Pages ustaw go jako zmienną środowiskową projektu i wykonaj ponowny build.
 
-Sekrety backendu dodamy później bezpośrednio do Cloudflare Workers jako secrets, poza repozytorium Git.
+Przykład:
+
+```env
+VITE_API_BASE_URL=https://twoj-worker.twoje-konto.workers.dev
+```
+
+Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API_KEY`. Nigdy nie umieszczaj go w zmiennych `VITE_*`, w repozytorium ani w kodzie przeglądarki. Szczegóły: [docs/YOUTUBE_API_SETUP.md](docs/YOUTUBE_API_SETUP.md).
 
 ## Status
 
-Projekt jest na etapie fundamentów. Integracja YouTube, baza danych, historia, losowanie i overlay OBS będą dodawane etapami po przygotowaniu i przetestowaniu podstaw.
+- [x] Fundament frontendu i panel demonstracyjny.
+- [x] Backendowy endpoint do weryfikacji linku i aktywnego czatu YouTube.
+- [x] Formularz panelu korzysta z endpointu weryfikacji.
+- [ ] Pobieranie i aktualizowanie wiadomości czatu.
+- [ ] Historia sesji i losowań.
+- [ ] Losowanie zwycięzcy po stronie serwera.
+- [ ] Overlay OBS.
+
+Panel nadal pokazuje przykładowe wiadomości i uczestników. Samo zweryfikowanie transmisji nie oznacza jeszcze, że czat jest pobierany.
