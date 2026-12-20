@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { ArrowRight, Check, ChevronDown, CircleHelp, Clapperboard, Github, ShieldCheck, Sparkles, Youtube } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ArrowRight, Check, ChevronDown, Clapperboard, Github, ShieldCheck, Sparkles, Youtube } from "lucide-react";
 
 function App() {
   const [liveUrl, setLiveUrl] = useState("");
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // The real server-side validation and YouTube connection will be implemented in a later stage.
     // Do not call YouTube directly from the browser.
