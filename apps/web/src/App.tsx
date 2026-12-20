@@ -9,6 +9,7 @@ import {
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
 type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
 type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected"; streamSessionId?: string; giveawaySessionId?: string };
+type HistoryData = { streams: Array<{ id: string; video_title: string; channel_title: string; connected_at: string }>; giveaways: Array<{ id: string; stream_session_id: string; prize: string; keyword: string; status: string; created_at: string; completed_at: string | null }>; winners: Array<{ id: string; giveaway_session_id: string; draw_order: number; drawn_at: string; entry: { display_name: string; youtube_author_channel_id: string } | null }> };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const initialParticipants: Participant[] = [
@@ -56,6 +57,9 @@ function App() {
   const [showKeyword, setShowKeyword] = useState(true);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyData, setHistoryData] = useState<HistoryData | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,26 +94,26 @@ function App() {
   }, []);
 
   async function openHistory() {
+    setHistoryOpen(true);
     if (!sessionToken) {
       setNotice("Nie udało się przygotować prywatnej sesji. Sprawdź konfigurację API i Supabase.");
       return;
     }
+    setHistoryLoading(true);
     try {
       const response = await fetch(API_BASE_URL + "/api/history", {
         headers: { Authorization: "Bearer " + sessionToken },
       });
-      const result = await response.json() as {
-        streams?: unknown[];
-        giveaways?: unknown[];
-        message?: string;
-      };
+      const result = await response.json() as Partial<HistoryData> & { message?: string };
       if (!response.ok) {
         setNotice(result.message ?? "Nie udało się pobrać historii losowań.");
         return;
       }
-      setNotice(`Historia: ${result.streams?.length ?? 0} transmisji i ${result.giveaways?.length ?? 0} losowań w tej przeglądarce.`);
+      setHistoryData({ streams: result.streams ?? [], giveaways: result.giveaways ?? [], winners: result.winners ?? [] });
     } catch {
       setNotice("Nie można połączyć się z historią StreamDraw. Sprawdź API.");
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -378,6 +382,23 @@ function App() {
           </div>
 
           {notice && <div className="notice-banner"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
+
+          {historyOpen && <section className="panel-card history-panel" id="historia">
+            <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Transmisje i zwycięzcy zapisani w tej przeglądarce</p></div><button className="more-button" aria-label="Zamknij historię" onClick={() => setHistoryOpen(false)}>×</button></div>
+            {historyLoading ? <div className="history-empty">Wczytywanie historii...</div> : !historyData || historyData.giveaways.length === 0
+              ? <div className="history-empty"><History size={24} /><strong>Brak zapisanych losowań</strong><span>Po zakończeniu pierwszego losowania pojawi się ono tutaj.</span></div>
+              : <div className="history-list">
+                {historyData.giveaways.map((giveaway) => {
+                  const stream = historyData.streams.find((item) => item.id === giveaway.stream_session_id);
+                  const winners = historyData.winners.filter((item) => item.giveaway_session_id === giveaway.id);
+                  return <article className="history-item" key={giveaway.id}>
+                    <div className="history-item-top"><div><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{stream?.video_title ?? "Transmisja YouTube"}</span></div><span className={giveaway.status === "drawn" ? "history-status done" : "history-status"}>{giveaway.status === "drawn" ? "Zakończone" : giveaway.status === "closed" ? "Zamknięte" : "W toku"}</span></div>
+                    <div className="history-meta"><span>{new Date(giveaway.created_at).toLocaleString("pl-PL")}</span><span>Kod: {giveaway.keyword}</span><span>{stream?.channel_title ?? "Kanał YouTube"}</span></div>
+                    {winners.length > 0 && <div className="history-winners"><strong><Trophy size={14} /> Zwycięzcy</strong>{winners.map((winner) => <span key={winner.id}>{winner.draw_order}. {winner.entry?.display_name ?? "Użytkownik YouTube"}</span>)}</div>}
+                  </article>;
+                })}
+              </div>}
+          </section>}
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
