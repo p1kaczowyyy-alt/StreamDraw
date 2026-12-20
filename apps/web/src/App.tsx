@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Activity, ArrowUpRight, Check, ChevronDown, CircleHelp,
+  Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
   Users, WandSparkles, Youtube
