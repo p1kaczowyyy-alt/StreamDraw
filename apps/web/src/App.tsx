@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
   Activity, ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleHelp,
-  Clock3, Crown, Gift, Hash, History, MessageCircle, MoreHorizontal,
-  Pause, Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
-  Users, WandSparkles, Youtube, Zap
+  Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
+  Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
+  Users, WandSparkles, Youtube
 } from "lucide-react";
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string };
@@ -155,7 +155,7 @@ function App() {
               </div>
               <div className="form-section">
                 <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
-                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" value={keyword} onChange={(event) => setKeyword(event.target.value)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
+                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
                 <small className="field-hint">Widzowie wpisują to słowo na czacie, aby dołączyć.</small>
               </div>
               <div className="form-section">
