@@ -52,4 +52,4 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [ ] Losowanie zwycięzcy po stronie serwera.
 - [ ] Overlay OBS.
 
-Panel nadal pokazuje przykładowe wiadomości i uczestników. Samo zweryfikowanie transmisji nie oznacza jeszcze, że czat jest pobierany.
+Po skonfigurowaniu API i wdrożeniu backendu panel może pobierać wiadomości publicznego czatu. W trybie demonstracyjnym nadal widoczne są przykładowe dane. Przed udostępnieniem publicznym konieczne jest dodanie limitowania żądań i testy integracyjne.
