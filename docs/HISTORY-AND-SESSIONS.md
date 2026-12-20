@@ -36,11 +36,19 @@ Docelowo najlepszym rozwiązaniem będzie ciasteczko `HttpOnly; Secure; SameSite
 
 Samo wykonanie migracji nie uruchamia jeszcze historii w aplikacji. Endpointy sesji i zapisu historii będą dodane w kolejnym etapie, a do ich działania potrzebna będzie konfiguracja Supabase.
 
-## Status
+## Konfiguracja Cloudflare Worker
+
+W ustawieniach Worker `streamdraw-api` dodaj:
+
+- Secret `SUPABASE_URL` — Project URL z Supabase.
+- Secret `SUPABASE_SERVICE_ROLE_KEY` — klucz secret/service_role z Supabase. Dodaj go wyłącznie jako sekret Cloudflare, nigdy do Vite, GitHub ani kodu.
+
+Endpoint `POST /api/session` tworzy anonimową sesję i zwraca jednorazowo token sesji. Endpoint `GET /api/history` wymaga nagłówka `Authorization: Bearer <sessionToken>` i zwraca historię wyłącznie tej sesji. Token jest przechowywany po stronie klienta; docelowo warto zastąpić go ciasteczkiem HttpOnly po ustaleniu wspólnej domeny.
+
 
 - [x] Schemat tabel i indeksów.
 - [x] RLS włączone i brak dostępu z przeglądarki.
-- [ ] Endpoint tworzenia i autoryzacji sesji.
+- [x] Endpoint tworzenia i autoryzacji sesji.
 - [ ] Zapisywanie połączeń, uczestników i losowań.
 - [ ] Widok historii w panelu.
 - [ ] Testy izolacji danych między sesjami.
