@@ -216,7 +216,7 @@ async function supabaseRequest(env: Env, path: string, init: RequestInit = {}): 
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("SUPABASE_NOT_CONFIGURED");
   }
-  const base = env.SUPABASE_URL.replace(/\\/$/, "");
+  const base = env.SUPABASE_URL.replace(/\/$/, "");
   const headers = new Headers(init.headers);
   headers.set("apikey", env.SUPABASE_SERVICE_ROLE_KEY);
   headers.set("Authorization", "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY);
@@ -280,7 +280,7 @@ export default {
           ...SECURITY_HEADERS,
           "Access-Control-Allow-Origin": allowedOrigin,
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
           "Access-Control-Max-Age": "600",
           Vary: "Origin",
         },
