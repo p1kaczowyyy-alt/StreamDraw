@@ -13,7 +13,7 @@ begin
     raise exception 'Invalid entries payload';
   end if;
 
-  insert into public.giveaway_entries (
+  insert into public.giveaway_entries as existing (
     giveaway_session_id,
     youtube_author_channel_id,
     display_name,
@@ -44,7 +44,7 @@ begin
     display_name = excluded.display_name,
     last_message = excluded.last_message,
     last_seen_at = now(),
-    eligible_at = coalesce(public.giveaway_entries.eligible_at, excluded.eligible_at);
+    eligible_at = coalesce(existing.eligible_at, excluded.eligible_at);
 end;
 $$;
 
@@ -112,13 +112,11 @@ begin
       )
   ),
   inserted as (
-    insert into public.giveaway_winners (giveaway_session_id, entry_id, draw_order)
+    insert into public.giveaway_winners as gw (giveaway_session_id, entry_id, draw_order)
     select p_giveaway_session_id, c.id, v_next_order + c.position - 1
     from candidates c
     where c.position <= p_count
-    returning public.giveaway_winners.entry_id,
-              public.giveaway_winners.draw_order,
-              public.giveaway_winners.drawn_at
+    returning gw.entry_id, gw.draw_order, gw.drawn_at
   )
   select i.entry_id, e.display_name, i.draw_order, i.drawn_at
   from inserted i
