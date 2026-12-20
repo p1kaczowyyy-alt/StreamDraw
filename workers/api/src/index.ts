@@ -384,6 +384,116 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/api/giveaways/entries" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      try {
+        const sessionId = await authorizeSession(request, env);
+        if (!sessionId) return json({ error: "SESSION_UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const body = await request.json() as { giveawaySessionId?: unknown; entries?: unknown };
+        if (
+          typeof body.giveawaySessionId !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId) ||
+          !Array.isArray(body.entries) || body.entries.length > 200
+        ) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+
+        const giveawayResponse = await supabaseRequest(
+          env,
+          "giveaway_sessions?select=id,stream_session_id&id=eq." + body.giveawaySessionId + "&limit=1",
+        );
+        if (!giveawayResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const giveaways = await giveawayResponse.json() as Array<{ id: string; stream_session_id: string }>;
+        const giveaway = giveaways[0];
+        if (!giveaway) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+
+        const ownerResponse = await supabaseRequest(
+          env,
+          "stream_sessions?select=id&id=eq." + giveaway.stream_session_id + "&streamer_session_id=eq." + sessionId + "&limit=1",
+        );
+        if (!ownerResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const ownedStreams = await ownerResponse.json() as Array<{ id: string }>;
+        if (!ownedStreams.length) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+
+        const entries = body.entries.filter((item): item is {
+          youtubeAuthorChannelId: string; displayName: string; lastMessage: string; eligible: boolean;
+        } => {
+          if (!item || typeof item !== "object") return false;
+          const entry = item as Record<string, unknown>;
+          return typeof entry.youtubeAuthorChannelId === "string" &&
+            entry.youtubeAuthorChannelId.length >= 3 && entry.youtubeAuthorChannelId.length <= 128 &&
+            typeof entry.displayName === "string" && entry.displayName.length >= 1 && entry.displayName.length <= 100 &&
+            typeof entry.lastMessage === "string" && entry.lastMessage.length <= 500 &&
+            typeof entry.eligible === "boolean";
+        }).map((entry) => ({
+          youtube_author_channel_id: entry.youtubeAuthorChannelId,
+          display_name: entry.displayName,
+          last_message: entry.lastMessage,
+          eligible: entry.eligible,
+        }));
+        if (entries.length !== body.entries.length) return json({ error: "INVALID_ENTRIES" }, 400, origin, allowedOrigin);
+
+        const response = await supabaseRequest(env, "rpc/upsert_giveaway_entries", {
+          method: "POST",
+          body: JSON.stringify({ p_giveaway_session_id: body.giveawaySessionId, p_entries: entries }),
+        });
+        if (!response.ok) throw new Error("SUPABASE_UPSERT_FAILED");
+        return json({ saved: entries.length }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "ENTRIES_SAVE_FAILED", message: "Nie udało się zapisać uczestników losowania." }, 503, origin, allowedOrigin);
+      }
+    }
+
+    if (url.pathname === "/api/giveaways/draw" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      try {
+        const sessionId = await authorizeSession(request, env);
+        if (!sessionId) return json({ error: "SESSION_UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const body = await request.json() as { giveawaySessionId?: unknown; count?: unknown };
+        const count = body.count === undefined ? 1 : Number(body.count);
+        if (
+          typeof body.giveawaySessionId !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId) ||
+          !Number.isInteger(count) || count < 1 || count > 10
+        ) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+
+        const giveawayResponse = await supabaseRequest(
+          env,
+          "giveaway_sessions?select=id,stream_session_id&id=eq." + body.giveawaySessionId + "&limit=1",
+        );
+        if (!giveawayResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const giveaways = await giveawayResponse.json() as Array<{ id: string; stream_session_id: string }>;
+        const giveaway = giveaways[0];
+        if (!giveaway) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+
+        const ownerResponse = await supabaseRequest(
+          env,
+          "stream_sessions?select=id&id=eq." + giveaway.stream_session_id + "&streamer_session_id=eq." + sessionId + "&limit=1",
+        );
+        if (!ownerResponse.ok) throw new Error("SUPABASE_QUERY_FAILED");
+        const ownedStreams = await ownerResponse.json() as Array<{ id: string }>;
+        if (!ownedStreams.length) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+
+        const response = await supabaseRequest(env, "rpc/draw_giveaway_winners", {
+          method: "POST",
+          body: JSON.stringify({ p_giveaway_session_id: body.giveawaySessionId, p_count: count }),
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          if (detail.includes("No eligible") || detail.includes("already been drawn")) {
+            return json({ error: "DRAW_UNAVAILABLE", message: "To losowanie zostało już zakończone albo nie ma dostępnych uczestników." }, 409, origin, allowedOrigin);
+          }
+          throw new Error("SUPABASE_DRAW_FAILED");
+        }
+        const winners = await response.json();
+        if (!Array.isArray(winners) || winners.length === 0) {
+          return json({ error: "NO_ELIGIBLE_ENTRIES", message: "Nie ma zakwalifikowanych uczestników." }, 409, origin, allowedOrigin);
+        }
+        return json({ winners }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "DRAW_FAILED", message: "Nie udało się wykonać losowania." }, 503, origin, allowedOrigin);
+      }
+    }
+
     if (url.pathname === "/api/history" && request.method === "GET") {
       if (!origin || origin !== allowedOrigin) {
         return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
