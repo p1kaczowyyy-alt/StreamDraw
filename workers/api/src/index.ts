@@ -1,5 +1,5 @@
-import { createSecret, hashSecret, insertRow, selectRows } from "./supabase";
-import { enforceBodyLimit, extractVideoId } from "./validation";
+import { createSecret, hashSecret, insertRow, selectRows } from "./supabase.ts";
+import { enforceBodyLimit, extractVideoId } from "./validation.ts";
 
 interface Env {
   ALLOWED_ORIGIN: string;
