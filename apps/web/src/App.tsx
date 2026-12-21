@@ -4,7 +4,7 @@ import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, LogOut,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Search, ShieldCheck, Sparkles, Trophy, X, KeyRound, LogIn,
-  Users, WandSparkles, Youtube, MonitorPlay, Copy
+  Users, WandSparkles, Youtube, Maximize2, Copy
 } from "lucide-react";
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
@@ -58,10 +58,8 @@ function DashboardApp() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [notice, setNotice] = useState("");
   const [showKeyword, setShowKeyword] = useState(true);
-  const [overlayUrl, setOverlayUrl] = useState("");
-  const [creatingOverlay, setCreatingOverlay] = useState(false);
-  const [revokingOverlay, setRevokingOverlay] = useState(false);
-  const [copyingOverlay, setCopyingOverlay] = useState(false);
+  const [presentationMode, setPresentationMode] = useState(false);
+  const [rollingName, setRollingName] = useState("");
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
@@ -316,6 +314,16 @@ function DashboardApp() {
   }, [chat, autoScroll]);
 
   useEffect(() => {
+    if (!drawing) { setRollingName(winner?.display_name ?? ""); return; }
+    const candidates = participants.filter((person) => person.eligible);
+    if (!candidates.length) return;
+    const roll = () => setRollingName(candidates[Math.floor(Math.random() * candidates.length)].name);
+    roll();
+    const timer = window.setInterval(roll, animation === "wheel" ? 95 : 160);
+    return () => window.clearInterval(timer);
+  }, [drawing, participants, animation, winner]);
+
+  useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -400,7 +408,6 @@ function DashboardApp() {
       setGiveawaySessionId("");
       setWinner(null);
       setCurrentWinners([]);
-      setOverlayUrl("");
       setNotice("Przywrócono prywatną sesję. Sprawdzam zapisany stan transmisji i losowania…");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się przywrócić sesji.");
@@ -423,7 +430,6 @@ function DashboardApp() {
       setChat([]);
       setWinner(null);
       setCurrentWinners([]);
-      setOverlayUrl("");
       setHistory([]);
       setHistoryDetails({});
       setHistoryLoaded(false);
@@ -464,7 +470,6 @@ function DashboardApp() {
       setGiveawaySessionId("");
       setWinner(null);
       setCurrentWinners([]);
-      setOverlayUrl("");
       setConnectedStream({ ...result, streamSessionId: saved.streamSessionId });
       setNotice(disconnectWarning || "Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
     } catch (error) {
@@ -721,6 +726,7 @@ function DashboardApp() {
       ]);
       setWinner(result.winner);
       setCurrentWinners((previous) => [...previous, result.winner]);
+      setRollingName(result.winner.display_name);
       setNotice(`Zwycięzca #${result.winner.draw_order}: ${result.winner.display_name}`);
       await loadHistory(true);
     } catch (error) {
@@ -729,30 +735,6 @@ function DashboardApp() {
       drawingLock.current = false;
       setDrawing(false);
     }
-  }
-
-  async function createOverlayLink() {
-    if (!giveawaySessionId || creatingOverlay) return;
-    setCreatingOverlay(true);
-    try {
-      const result = await authorizedFetch("/api/overlay/create", { giveawaySessionId }) as { token: string };
-      const link = window.location.origin + "/overlay?token=" + encodeURIComponent(result.token);
-      setOverlayUrl(link);
-      setNotice("Link OBS utworzony. Traktuj go jak prywatny klucz dostępu.");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Nie udało się utworzyć linku OBS."); }
-    finally { setCreatingOverlay(false); }
-  }
-
-  async function revokeOverlayLink() {
-    if (!giveawaySessionId || !overlayUrl || revokingOverlay) return;
-    setRevokingOverlay(true);
-    try {
-      await authorizedFetch("/api/overlay/revoke", { giveawaySessionId });
-      setOverlayUrl("");
-      setNotice("Link OBS został unieważniony. Stary adres nie będzie już działał.");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Nie udało się unieważnić linku OBS.");
-    } finally { setRevokingOverlay(false); }
   }
 
   async function disconnectStream() {
@@ -773,17 +755,6 @@ function DashboardApp() {
       setDisconnecting(false);
     }
   }
-  async function copyOverlayLink() {
-    if (!overlayUrl || copyingOverlay) return;
-    setCopyingOverlay(true);
-    try {
-      await navigator.clipboard.writeText(overlayUrl);
-      setNotice("Skopiowano link nakładki OBS.");
-    } catch {
-      setNotice("Nie udało się skopiować linku. Zaznacz i skopiuj adres ręcznie.");
-    } finally { setCopyingOverlay(false); }
-  }
-
   function toggleParticipantEligibility(channelId?: string, name?: string) {
     if (winner) return;
     setParticipants((previous) => previous.map((person) => {
@@ -986,8 +957,8 @@ function DashboardApp() {
               </div>
               {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
-                <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length}) <button type="button" onClick={() => void copyCurrentWinners()}><Copy size={13} /> Kopiuj listę</button></div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
+                <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? (rollingName || "Losowanie...") : winner?.display_name || prize || "Twoja nagroda"}</strong><span>{drawing ? "Losowanie trwa — wybieramy uczestnika" : winner ? "Zwycięzca losowania" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="presentation-open-button" type="button" onClick={() => setPresentationMode(true)} disabled={!connectedStream}><Maximize2 size={15} /> Otwórz tryb prezentacji</button>{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length}) <button type="button" onClick={() => void copyCurrentWinners()}><Copy size={13} /> Kopiuj listę</button></div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
@@ -1030,93 +1001,23 @@ function DashboardApp() {
           <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className={"footer-dot " + (connectedStream && chatPolling ? "" : "footer-dot-idle")} /> {connectedStream ? (chatPolling ? "Czat YouTube aktywny" : "Łączenie z czatem") : "Oczekiwanie na transmisję"}</span><span>StreamDraw • 2026</span></footer>
         </div>
       </section>
+      {presentationMode && <div className={"presentation-screen " + (drawing ? "presentation-rolling" : winner ? "presentation-winner" : "")} role="dialog" aria-modal="true" aria-label="Tryb prezentacji losowania">
+        <button className="presentation-close" type="button" onClick={() => setPresentationMode(false)}><X size={18} /> Zamknij prezentację</button>
+        <div className="presentation-brand"><span className="brand-mark"><Sparkles size={19} /></span> stream<span>draw</span></div>
+        <div className="presentation-kicker"><Trophy size={17} /> {drawing ? "LOSOWANIE NA ŻYWO" : winner ? "ZWYCIĘZCA LOSOWANIA" : "GOTOWI DO LOSOWANIA"}</div>
+        <h1 className="presentation-prize">{prize || "Losowanie StreamDraw"}</h1>
+        <div className="presentation-stage"><div className="presentation-orbit presentation-orbit-one" /><div className="presentation-orbit presentation-orbit-two" /><Sparkles className="presentation-sparkle" size={34} /><div className="presentation-name">{drawing ? (rollingName || "Losowanie...") : winner?.display_name || "Kto wygra?"}</div><div className="presentation-caption">{drawing ? "Trwa losowanie zwycięzcy" : winner ? "Gratulacje!" : eligibleCount + " zakwalifikowanych uczestników"}</div></div>
+        {currentWinners.length > 0 && <div className="presentation-winners">{currentWinners.map((item) => <span key={item.draw_order}>#{item.draw_order} {item.display_name}</span>)}</div>}
+        <button className="presentation-draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={19} /> {drawing ? "Losowanie trwa..." : winner ? "Losuj kolejnego zwycięzcę" : "Losuj zwycięzcę"}</button>
+        <p className="presentation-hint">Udostępnij ekran przeglądarki na transmisji. Naciśnij F11, aby ukryć paski przeglądarki.</p>
+      </div>}
     </main>
   );
 }
 
 
-function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
-  const token = new URLSearchParams(window.location.search).get("token") ?? "";
-  const [data, setData] = useState<{ giveaway: { prize: string; status: string; animation: string }; winners: Array<{ displayName: string; drawOrder: number }> } | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!token) { setError("Brak tokenu nakładki."); return; }
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let activeController: AbortController | null = null;
-    let visibilityAbortController: AbortController | null = null;
-    const isDocumentHidden = () => document.visibilityState === "hidden";
-    const refresh = async () => {
-      if (stopped) return;
-      if (isDocumentHidden()) {
-        timer = setTimeout(refresh, 5000);
-        return;
-      }
-      const controller = new AbortController();
-      activeController = controller;
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      let retryDelay = 5000;
-      let terminalError = false;
-      try {
-        const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token), { signal: controller.signal });
-        clearTimeout(timeout);
-        const result = await response.json() as typeof data & { error?: string };
-        if (!response.ok) throw new Error(result.error ?? "Nie udało się pobrać danych.");
-        if (!stopped) { setData(result); setError(""); }
-      } catch (reason) {
-        clearTimeout(timeout);
-        if (stopped) return;
-        if (controller === visibilityAbortController) {
-          visibilityAbortController = null;
-          if (isDocumentHidden()) timer = setTimeout(refresh, 5000);
-          return;
-        }
-        if (isDocumentHidden()) {
-          timer = setTimeout(refresh, 5000);
-          return;
-        }
-        retryDelay = 15000;
-        terminalError = reason instanceof Error && ["OVERLAY_EXPIRED", "INVALID_OVERLAY_TOKEN"].includes(reason.message);
-        setError(controller.signal.aborted ? "Przekroczono czas oczekiwania na serwer." : reason instanceof Error ? reason.message : "Błąd nakładki.");
-      }
-      if (!stopped && !terminalError) timer = setTimeout(refresh, retryDelay);
-    };
-    const handleVisibilityChange = () => {
-      if (isDocumentHidden()) {
-        if (timer) clearTimeout(timer);
-        if (activeController) {
-          visibilityAbortController = activeController;
-          activeController.abort();
-        }
-      } else {
-        if (timer) clearTimeout(timer);
-        void refresh();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    void refresh();
-    return () => {
-      stopped = true;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (timer) clearTimeout(timer);
-      activeController?.abort();
-    };
-  }, [apiBaseUrl, token]);
-  const winner = data?.winners?.[data.winners.length - 1];
-  return <main className="obs-overlay"><div className="obs-overlay-card">
-    <div className="obs-overlay-brand"><span className="brand-mark"><Sparkles size={16} /></span> stream<span>draw</span></div>
-    <div className="obs-overlay-label"><Trophy size={15} /> {winner ? "ZWYCIĘZCA LOSOWANIA" : "LOSOWANIE NA ŻYWO"}</div>
-    <h1>{winner?.displayName ?? (data?.giveaway.status === "open" ? "Losowanie trwa..." : "Oczekiwanie na wynik")}</h1>
-    <p>{data?.giveaway.prize || "Nagroda"}</p>
-    {data?.winners && data.winners.length > 1 && <div className="obs-overlay-winners" aria-label="Lista zwycięzców">{data.winners.map((item) => <div className="obs-overlay-winner" key={item.drawOrder}><span>#{item.drawOrder}</span><strong>{item.displayName}</strong></div>)}</div>}
-    {data?.giveaway.status === "open" && !winner && <small>Losowanie trwa — wynik pojawi się automatycznie.</small>}
-    {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł lub został unieważniony." : error === "INVALID_OVERLAY_TOKEN" ? "Nieprawidłowy link nakładki." : "Oczekiwanie na połączenie z serwerem..."}</small>}
-    <div className="obs-overlay-footer"><span /> WYNIK AKTUALIZUJE SIĘ AUTOMATYCZNIE</div>
-  </div></main>;
-}
-
 function App() {
-  return window.location.pathname === "/overlay" ? <OverlayPage apiBaseUrl={API_BASE_URL} /> : <DashboardApp />;
+  return <DashboardApp />;
 }
 
 export default App;
