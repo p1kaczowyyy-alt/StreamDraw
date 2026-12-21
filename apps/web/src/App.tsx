@@ -414,13 +414,17 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
+      let retryDelay = 5000;
       try {
         const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token));
         const result = await response.json() as typeof data & { error?: string };
         if (!response.ok) throw new Error(result.error ?? "Nie udało się pobrać danych.");
         if (!stopped) { setData(result); setError(""); }
-      } catch (reason) { if (!stopped) setError(reason instanceof Error ? reason.message : "Błąd nakładki."); }
-      if (!stopped) timer = setTimeout(refresh, 3000);
+      } catch (reason) {
+        retryDelay = 15000;
+        if (!stopped) setError(reason instanceof Error ? reason.message : "Błąd nakładki.");
+      }
+      if (!stopped) timer = setTimeout(refresh, retryDelay);
     };
     void refresh();
     return () => { stopped = true; if (timer) clearTimeout(timer); };
