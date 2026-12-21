@@ -54,6 +54,7 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [x] Historia transmisji, losowań i zwycięzców przypisana do prywatnej sesji.
 - [x] Link do nakładki OBS z losowym tokenem przechowywanym w bazie wyłącznie jako hash.
 - [x] Automatyczne odświeżanie danych nakładki OBS.
+- [x] Unieważnianie aktywnych linków OBS przez właściciela losowania.
 - [x] Animacja losowania z wyborem stylu i czasu trwania.
 - [x] Podstawowe zabezpieczenia API: walidacja danych, kontrola sesji i własności transmisji/losowania.
 
