@@ -321,6 +321,10 @@ function DashboardApp() {
         event.preventDefault();
         participantSearchRef.current?.focus();
       }
+      if (event.key === "Escape" && document.activeElement !== participantSearchRef.current) {
+        setQuery("");
+        setFilter("all");
+      }
     };
     window.addEventListener("keydown", handleSearchShortcut);
     return () => window.removeEventListener("keydown", handleSearchShortcut);
@@ -705,6 +709,34 @@ function DashboardApp() {
     }));
   }
 
+  async function copyEligibleParticipants() {
+    const names = participants.filter((person) => person.eligible).map((person) => person.name);
+    if (!names.length) {
+      setNotice("Nie ma zakwalifikowanych uczestników do skopiowania.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(names.join("\n"));
+      setNotice(`Skopiowano ${names.length} zakwalifikowanych uczestników.`);
+    } catch {
+      setNotice("Nie udało się skopiować listy. Sprawdź uprawnienia schowka przeglądarki.");
+    }
+  }
+
+  async function copyJoinKeyword() {
+    const value = keyword.trim();
+    if (!value) {
+      setNotice("Najpierw wpisz słowo kluczowe.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice("Skopiowano słowo kluczowe dla widzów.");
+    } catch {
+      setNotice("Nie udało się skopiować słowa kluczowego. Sprawdź uprawnienia schowka.");
+    }
+  }
+
   function exportParticipantsCsv() {
     if (!participants.length) {
       setNotice("Nie ma uczestników do wyeksportowania.");
@@ -836,7 +868,7 @@ function DashboardApp() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>{participants.length === 0 ? "Brak uczestników" : "Brak wyników"}</strong><span>{participants.length === 0 ? (connectedStream ? "Gdy ktoś wpisze słowo kluczowe na czacie, pojawi się tutaj." : "Połącz transmisję YouTube, aby zacząć zbierać uczestników.") : "Spróbuj zmienić wyszukiwanie lub filtr."}</span></div>}
               </div>
-              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={exportParticipantsCsv} disabled={!participants.length}>Eksport CSV</button><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={() => void copyEligibleParticipants()} disabled={!eligibleCount}>Kopiuj zakwalifikowanych</button><button onClick={exportParticipantsCsv} disabled={!participants.length}>Eksport CSV</button><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
@@ -847,7 +879,7 @@ function DashboardApp() {
               </div>
               <div className="form-section">
                 <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
-                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} disabled={Boolean(giveawaySessionId)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
+                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} disabled={Boolean(giveawaySessionId)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => void copyJoinKeyword()} title="Skopiuj słowo kluczowe"><Copy size={13} /> Kopiuj</button><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
                 <small className="field-hint">{giveawaySessionId ? "Słowo kluczowe jest zablokowane podczas aktywnego losowania." : keyword.trim() ? "Widzowie wpisują to słowo na czacie, aby dołączyć." : "Wpisz słowo kluczowe, aby można było rozpocząć losowanie."}</small>
               </div>
               <div className="form-section">
