@@ -203,3 +203,42 @@ test("draw endpoint rejects malformed giveaway IDs before database access", asyn
   assert.equal((await response.json()).error, "INVALID_REQUEST");
   assert.equal(databaseCalls, 0);
 });
+
+
+test("draw endpoint maps a missing giveaway from the atomic RPC to 404", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
+      return Response.json({ message: "GIVEAWAY_NOT_FOUND" }, { status: 400 });
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(drawRequest(), env);
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, "GIVEAWAY_NOT_FOUND");
+});
+
+test("draw endpoint rejects malformed winner data returned by the atomic RPC", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
+      return Response.json([{ winner_id: "not-a-uuid", display_name: "Uczestnik", draw_order: 1, drawn_at: "2026-12-21T00:00:00Z" }]);
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(drawRequest(), env);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "DRAW_FAILED");
+});
