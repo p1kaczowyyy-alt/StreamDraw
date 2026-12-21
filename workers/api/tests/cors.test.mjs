@@ -37,3 +37,29 @@ test("normal API responses advertise Authorization for browser clients", async (
   assert.equal(response.status, 404);
   assert.match(response.headers.get("Access-Control-Allow-Headers") ?? "", /authorization/i);
 });
+
+
+test("API write endpoints reject non-JSON bodies at the edge", async () => {
+  const request = new Request("https://api.example/api/youtube/resolve", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      "Content-Type": "text/plain",
+    },
+    body: "url=https://youtube.com/watch?v=AbCdEf12345",
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 415);
+  assert.equal((await response.json()).error, "UNSUPPORTED_CONTENT_TYPE");
+});
+
+test("session creation remains compatible with an empty POST body", async () => {
+  const request = new Request("https://api.example/api/session", {
+    method: "POST",
+    headers: { Origin: env.ALLOWED_ORIGIN },
+  });
+  const response = await worker.fetch(request, env);
+  // Missing Supabase configuration is checked after the shared content-type guard.
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "SERVER_NOT_CONFIGURED");
+});
