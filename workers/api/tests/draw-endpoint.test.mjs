@@ -287,3 +287,35 @@ test("draw endpoint does not expose a database winner when the giveaway is not o
   assert.equal(rpcCalls, 1);
 });
 
+
+
+test("participant sync rejects duplicate YouTube channel IDs before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let databaseCalls = 0;
+  globalThis.fetch = async () => {
+    databaseCalls += 1;
+    return Response.json([]);
+  };
+
+  const request = new Request("https://api.example/api/giveaway/entries", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      Authorization: `Bearer ${"a".repeat(64)}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      giveawaySessionId: "123e4567-e89b-42d3-a456-426614174000",
+      entries: [
+        { channelId: "youtube-channel-1", displayName: "Pierwszy", message: "!join", eligible: true },
+        { channelId: "youtube-channel-1", displayName: "Duplikat", message: "!join", eligible: true },
+      ],
+    }),
+  });
+
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "DUPLICATE_ENTRIES");
+  assert.equal(databaseCalls, 0);
+});
