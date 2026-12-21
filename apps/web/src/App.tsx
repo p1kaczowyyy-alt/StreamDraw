@@ -692,7 +692,7 @@ function DashboardApp() {
         <div className="dashboard-content">
           <div className="page-heading">
             <div><div className="eyebrow dashboard-eyebrow"><span className="live-dot" /> TWOJE LOSOWANIE</div><h1>Panel losowania</h1><p>Zarządzaj uczestnikami i przygotuj losowanie dla swojej społeczności.</p></div>
-            <button className="secondary-button" onClick={() => setNotice("Ustawienia konta nie są potrzebne — StreamDraw będzie działać bez logowania.")}><Settings2 size={16} /> Ustawienia</button>
+            <button className="secondary-button" onClick={() => setNotice("Skróty: Ctrl + K — wyszukiwanie uczestników, Esc — wyczyszczenie wyszukiwania.")}><CircleHelp size={16} /> Skróty klawiszowe</button>
           </div>
 
           {notice && <div className="notice-banner"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
@@ -768,6 +768,7 @@ function DashboardApp() {
               <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Brak aktywnej transmisji"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Połącz transmisję, aby wyświetlić szczegóły"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("Najpierw połącz transmisję YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages" ref={chatContainerRef}>
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
+                {chat.length === 0 && <div className="empty-state"><MessageCircle size={23} /><strong>{connectedStream ? "Czekam na wiadomości" : "Czat jest offline"}</strong><span>{connectedStream ? "Nowe wiadomości z transmisji pojawią się tutaj." : "Połącz transmisję YouTube, aby wyświetlić czat."}</span></div>}
               </div>
               <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setChat([]); setNotice("Rozłączono transmisję. Możesz połączyć ją ponownie w dowolnym momencie."); }}><Play size={13} /> Rozłącz</button></div>
             </section>
@@ -797,7 +798,7 @@ function DashboardApp() {
             </div>)}
           </section>
 
-          <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className="footer-dot" /> Wszystkie systemy działają</span><span>StreamDraw • 2026</span></footer>
+          <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className={"footer-dot " + (connectedStream && chatPolling ? "" : "footer-dot-idle")} /> {connectedStream ? (chatPolling ? "Czat YouTube aktywny" : "Łączenie z czatem") : "Oczekiwanie na transmisję"}</span><span>StreamDraw • 2026</span></footer>
         </div>
       </section>
     </main>
