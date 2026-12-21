@@ -591,6 +591,7 @@ export default {
 
     if (url.pathname === "/api/overlay/create" && request.method === "POST") {
       if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!(request.headers.get("Content-Type") ?? "").toLowerCase().includes("application/json")) return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
       if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
       const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
@@ -612,6 +613,7 @@ export default {
 
     if (url.pathname === "/api/overlay/revoke" && request.method === "POST") {
       if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!(request.headers.get("Content-Type") ?? "").toLowerCase().includes("application/json")) return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
       if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
       const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
