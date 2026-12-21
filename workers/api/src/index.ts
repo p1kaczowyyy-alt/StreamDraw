@@ -1,5 +1,5 @@
 import { createSecret, hashSecret, insertRow, selectRows } from "./supabase.ts";
-import { enforceBodyLimit, extractVideoId } from "./validation.ts";
+import { enforceBodyLimit, extractVideoId, isJsonContentType } from "./validation.ts";
 
 interface RateLimitBinding {
   limit(options: { key: string; delta?: number }): Promise<{ success: boolean }>;
@@ -277,7 +277,7 @@ export default {
     // content types or drift from the existing route-level checks.
     if (url.pathname.startsWith("/api/") && request.method === "POST" &&
         url.pathname !== "/api/session" &&
-        !(request.headers.get("Content-Type") ?? "").toLowerCase().includes("application/json")) {
+        !isJsonContentType(request.headers.get("Content-Type"))) {
       return json({ error: "UNSUPPORTED_CONTENT_TYPE", message: "Żądanie musi mieć typ application/json." }, 415, origin, allowedOrigin);
     }
 
