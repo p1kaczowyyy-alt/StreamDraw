@@ -28,6 +28,28 @@ export async function selectRows<T>(
   return await response.json() as T[];
 }
 
+export async function updateRows(
+  env: SupabaseEnv,
+  table: string,
+  filters: Record<string, string>,
+  values: Record<string, unknown>,
+): Promise<void> {
+  const { url, key } = config(env);
+  const endpoint = new URL(`${url}/rest/v1/${table}`);
+  for (const [name, value] of Object.entries(filters)) endpoint.searchParams.set(name, value);
+  const response = await fetch(endpoint, {
+    method: "PATCH",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) throw new Error(`SUPABASE_UPDATE_FAILED_${response.status}`);
+}
+
 export async function insertRow<T>(
   env: SupabaseEnv,
   table: string,
