@@ -33,7 +33,7 @@ function json(data: unknown, status: number, origin: string | null, allowedOrigi
 
 async function enforceBodyLimit(request: Request, maxBytes: number): Promise<Request | null> {
   const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) return null;
+  if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) return null;
   if (!request.body) return request;
 
   const reader = request.body.getReader();
