@@ -63,3 +63,19 @@ test("session creation remains compatible with an empty POST body", async () => 
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error, "SERVER_NOT_CONFIGURED");
 });
+
+
+test("API write endpoints reject untrusted and missing origins before processing", async () => {
+  for (const origin of ["https://attacker.example", null]) {
+    const headers = { "Content-Type": "application/json" };
+    if (origin) headers.Origin = origin;
+    const request = new Request("https://api.example/api/session", {
+      method: "POST",
+      headers,
+      body: "{}",
+    });
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, "ORIGIN_NOT_ALLOWED");
+  }
+});
