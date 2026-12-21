@@ -17,6 +17,7 @@ function DashboardApp() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  const seenChatMessageIds = useRef(new Set<string>());
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
@@ -167,6 +168,7 @@ function DashboardApp() {
       }) as { streamSessionId: string };
       setParticipants([]);
       setChat([]);
+      seenChatMessageIds.current.clear();
       setGiveawaySessionId("");
       setWinner(null);
       setCurrentWinners([]);
@@ -210,10 +212,23 @@ function DashboardApp() {
           return Number.isNaN(date.getTime()) ? "--:--" : date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
         };
 
-        if (incoming.length) {
+        const freshMessages = incoming.filter((item) => {
+          if (!item.id || seenChatMessageIds.current.has(item.id)) return false;
+          seenChatMessageIds.current.add(item.id);
+          return true;
+        });
+
+        // Keep a bounded deduplication window so reconnects/retries do not
+        // duplicate chat entries or trigger redundant participant syncs.
+        while (seenChatMessageIds.current.size > 5000) {
+          const oldest = seenChatMessageIds.current.values().next().value;
+          if (!oldest) break;
+          seenChatMessageIds.current.delete(oldest);
+        }
+
+        if (freshMessages.length) {
           setChat((previous) => {
-            const known = new Set(previous.map((item) => item.id).filter(Boolean));
-            const fresh = incoming.filter((item) => !known.has(item.id)).map((item, index) => ({
+            const fresh = freshMessages.map((item, index) => ({
               id: item.id,
               name: item.authorName,
               message: item.text,
@@ -226,7 +241,7 @@ function DashboardApp() {
           setParticipants((previous) => {
             if (winner) return previous;
             const byChannel = new Map(previous.map((person) => [person.authorChannelId, person]));
-            for (const [index, item] of incoming.entries()) {
+            for (const [index, item] of freshMessages.entries()) {
               if (!item.authorChannelId) continue;
               const existing = byChannel.get(item.authorChannelId);
               const eligible = item.text.trim().toLocaleLowerCase() === keyword.trim().toLocaleLowerCase();
