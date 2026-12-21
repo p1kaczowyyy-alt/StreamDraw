@@ -72,7 +72,7 @@ test("isJsonContentType rejects lookalike and malformed media types", () => {
     "application/jsonp",
     "application/jsonx",
     "application/json; charset",
-    "application/json; charset=\\"utf-8",
+    'application/json; charset="utf-8',
     "application/json\\r\\nX-Injected: yes",
   ]) assert.equal(isJsonContentType(value), false, String(value));
 });
