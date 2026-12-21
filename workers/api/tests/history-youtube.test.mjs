@@ -50,6 +50,7 @@ test("history returns only the current session streams and sorts giveaways and w
   const streamRows = [{
     id: "stream-1",
     youtube_video_id: "abcdefghijk",
+    youtube_live_chat_id: "chat_id_123",
     video_title: "Stream",
     channel_title: "Kanał",
     connected_at: "2026-12-20T10:00:00Z",
@@ -87,6 +88,7 @@ test("history returns only the current session streams and sorts giveaways and w
   assert.equal(streamQuery.searchParams.get("giveaway_sessions.giveaway_winners.limit"), "50");
   const payload = await response.json();
   assert.equal(payload.history.length, 1);
+  assert.equal(payload.history[0].youtube_live_chat_id, "chat_id_123");
   assert.equal(payload.history[0].giveaways[0].id, "giveaway-1");
   assert.deepEqual(payload.history[0].giveaways[0].winners.map((winner) => winner.display_name), ["Pierwszy", "Drugi"]);
 });
