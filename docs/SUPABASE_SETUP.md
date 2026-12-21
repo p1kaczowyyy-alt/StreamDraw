@@ -28,7 +28,7 @@ W Cloudflare otwórz Workera o nazwie **streamdraw** → **Settings → Variable
 
 Dodaj także sekret `YOUTUBE_API_KEY` zgodnie z instrukcją [YouTube Data API](YOUTUBE_API_SETUP.md).
 
-Nie wklejaj kluczy do GitHub, kodu frontendu, plików `VITE_*), screenshotów ani czatu.
+Nie wklejaj kluczy do GitHub, kodu frontendu, plików `VITE_*`, screenshotów ani czatu.
 
 ## 4. Ustaw domenę frontendu
 
