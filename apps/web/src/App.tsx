@@ -207,11 +207,11 @@ function DashboardApp() {
   }
 
   useEffect(() => {
-    if (!giveawaySessionId || !sessionToken || !participants.length) return;
+    if (!giveawaySessionId || !sessionToken || !participants.length || winner) return;
     void syncGiveawayEntries(giveawaySessionId).catch((error) => {
       setNotice(error instanceof Error ? error.message : "Nie udało się zapisać uczestników.");
     });
-  }, [participants, giveawaySessionId, sessionToken]);
+  }, [participants, giveawaySessionId, sessionToken, winner]);
 
   async function drawWinner() {
     if (!connectedStream || drawing) return;
@@ -227,7 +227,7 @@ function DashboardApp() {
         activeId = created.giveawaySessionId;
         setGiveawaySessionId(activeId);
       }
-      await syncGiveawayEntries(activeId);
+      if (!winner) await syncGiveawayEntries(activeId);
       const [result] = await Promise.all([
         authorizedFetch("/api/giveaway/draw", { giveawaySessionId: activeId }) as Promise<{
           winner: { display_name: string; draw_order: number };
