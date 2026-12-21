@@ -95,11 +95,6 @@ function DashboardApp() {
       await ensureSession();
       const result = await authorizedFetch("/api/youtube/resolve", { url: streamUrl.trim() }) as ConnectedStream & { error?: string; message?: string };
 
-      if (!response.ok) {
-        setNotice(result.message ?? "Nie udało się zweryfikować transmisji. Sprawdź link i spróbuj ponownie.");
-        return;
-      }
-
       const saved = await authorizedFetch("/api/stream/connect", {
         videoId: result.videoId, liveChatId: result.liveChatId,
         title: result.title, channelTitle: result.channelTitle,
@@ -110,8 +105,8 @@ function DashboardApp() {
       setWinner(null);
       setConnectedStream({ ...result, streamSessionId: saved.streamSessionId });
       setNotice("Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
-    } catch {
-      setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
       setConnecting(false);
     }
