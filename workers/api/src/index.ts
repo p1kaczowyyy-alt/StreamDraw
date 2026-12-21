@@ -230,34 +230,38 @@ export default {
       });
     }
 
-    if (request.method === "POST") {
-      const boundedRequest = await enforceBodyLimit(request, 256 * 1024);
-      if (!boundedRequest) return json({ error: "REQUEST_TOO_LARGE", message: "Żądanie przekracza dozwolony rozmiar 256 KB." }, 413, origin, allowedOrigin);
-      request = boundedRequest;
-    }
-
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
       const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
-      const apiLimit = await env.API_RATE_LIMITER?.limit({ key: clientIp });
-      if (apiLimit && !apiLimit.success) {
-        return json({ error: "RATE_LIMITED", message: "Wykonano zbyt wiele żądań. Odczekaj chwilę i spróbuj ponownie." }, 429, origin, allowedOrigin);
-      }
-
-      if (url.pathname === "/api/youtube/resolve" || url.pathname === "/api/youtube/chat") {
-        const youtubeLimit = await env.YOUTUBE_RATE_LIMITER?.limit({ key: clientIp });
-        if (youtubeLimit && !youtubeLimit.success) {
-          return json({ error: "YOUTUBE_RATE_LIMITED", message: "Limit zapytań do YouTube został osiągnięty. Spróbuj ponownie za chwilę." }, 429, origin, allowedOrigin);
+      try {
+        const apiLimit = await env.API_RATE_LIMITER?.limit({ key: clientIp });
+        if (apiLimit && !apiLimit.success) {
+          return json({ error: "RATE_LIMITED", message: "Wykonano zbyt wiele żądań. Odczekaj chwilę i spróbuj ponownie." }, 429, origin, allowedOrigin);
         }
-      }
 
-      if (url.pathname === "/api/session") {
-        const sessionLimit = await env.SESSION_RATE_LIMITER?.limit({ key: clientIp });
-        if (sessionLimit && !sessionLimit.success) {
-          return json({ error: "SESSION_RATE_LIMITED", message: "Utworzono zbyt wiele sesji z tego połączenia. Spróbuj ponownie za minutę." }, 429, origin, allowedOrigin);
+        if (url.pathname === "/api/youtube/resolve" || url.pathname === "/api/youtube/chat") {
+          const youtubeLimit = await env.YOUTUBE_RATE_LIMITER?.limit({ key: clientIp });
+          if (youtubeLimit && !youtubeLimit.success) {
+            return json({ error: "YOUTUBE_RATE_LIMITED", message: "Limit zapytań do YouTube został osiągnięty. Spróbuj ponownie za chwilę." }, 429, origin, allowedOrigin);
+          }
         }
+
+        if (url.pathname === "/api/session") {
+          const sessionLimit = await env.SESSION_RATE_LIMITER?.limit({ key: clientIp });
+          if (sessionLimit && !sessionLimit.success) {
+            return json({ error: "SESSION_RATE_LIMITED", message: "Utworzono zbyt wiele sesji z tego połączenia. Spróbuj ponownie za minutę." }, 429, origin, allowedOrigin);
+          }
+        }
+      } catch {
+        return json({ error: "RATE_LIMIT_UNAVAILABLE", message: "Ochrona API jest chwilowo niedostępna. Spróbuj ponownie." }, 503, origin, allowedOrigin);
       }
+    }
+
+    if (request.method === "POST") {
+      const boundedRequest = await enforceBodyLimit(request, 256 * 1024);
+      if (!boundedRequest) return json({ error: "REQUEST_TOO_LARGE", message: "Żądanie przekracza dozwolony rozmiar 256 KB." }, 413, origin, allowedOrigin);
+      request = boundedRequest;
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
