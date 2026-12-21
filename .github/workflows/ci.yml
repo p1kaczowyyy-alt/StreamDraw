@@ -25,5 +25,7 @@ jobs:
         run: pnpm typecheck
       - name: API unit tests
         run: pnpm --filter @streamdraw/api test
+      - name: CSV export unit tests
+        run: node --experimental-strip-types --test apps/web/tests/*.test.mjs
       - name: Build frontend
         run: pnpm --filter @streamdraw/web build
