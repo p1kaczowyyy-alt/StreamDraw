@@ -9,6 +9,7 @@ import {
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
 type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
 type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; streamSessionId: string; status: "connected" };
+type HistoryGiveawayState = { giveaway: { id: string; prize: string; keyword: string; animation: "wheel" | "case"; duration_seconds: number; no_repeat: boolean; status: string }; entries: Array<{ channelId: string; displayName: string; message: string; eligible: boolean; firstSeenAt: string }>; winners: Array<{ displayName: string; drawOrder: number; drawnAt: string }> };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const colorClass = (color: string) => `avatar-${color}`;
@@ -34,6 +35,9 @@ function DashboardApp() {
   const [history, setHistory] = useState<Array<{ id: string; youtube_video_id?: string; youtube_live_chat_id?: string; video_title: string; channel_title: string; connected_at?: string; disconnected_at?: string | null; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [expandedHistoryId, setExpandedHistoryId] = useState("");
+  const [historyDetails, setHistoryDetails] = useState<Record<string, HistoryGiveawayState>>({});
+  const [historyDetailLoading, setHistoryDetailLoading] = useState("");
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -55,6 +59,48 @@ function DashboardApp() {
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
+  async function toggleHistoryDetails(giveawayId: string) {
+    if (expandedHistoryId === giveawayId) {
+      setExpandedHistoryId("");
+      return;
+    }
+    setExpandedHistoryId(giveawayId);
+    if (historyDetails[giveawayId] || historyDetailLoading === giveawayId) return;
+    setHistoryDetailLoading(giveawayId);
+    try {
+      const details = await authorizedFetch(
+        "/api/giveaway/state?giveawaySessionId=" + encodeURIComponent(giveawayId),
+        undefined,
+        "GET",
+      ) as HistoryGiveawayState;
+      setHistoryDetails((previous) => ({ ...previous, [giveawayId]: details }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie udało się pobrać szczegółów losowania.");
+      setExpandedHistoryId("");
+    } finally {
+      setHistoryDetailLoading("");
+    }
+  }
+
+  function exportHistoryCsv(giveawayId: string) {
+    const details = historyDetails[giveawayId];
+    if (!details) return;
+    const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = [
+      ["Typ", "Pozycja", "Nazwa", "Wiadomość", "Zakwalifikowany", "Data"],
+      ...details.entries.map((entry) => ["Uczestnik", "", entry.displayName, entry.message, entry.eligible ? "Tak" : "Nie", entry.firstSeenAt]),
+      ...details.winners.map((item) => ["Zwycięzca", item.drawOrder, item.displayName, "", "Tak", item.drawnAt]),
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map(quote).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "streamdraw-" + giveawayId + ".csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice("Wyeksportowano uczestników i zwycięzców do pliku CSV.");
+  }
+
   async function ensureSession() {
     const existingToken = sessionToken || localStorage.getItem("streamdraw_session") || "";
     if (existingToken) return existingToken;
@@ -689,8 +735,20 @@ function DashboardApp() {
           <section className="panel-card" id="historia" style={{ marginTop: 20 }}>
             <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię" disabled={historyLoading}><Activity size={17} /></button></div>
             {historyLoading && history.length === 0 ? <div className="empty-state"><Activity size={23} /><strong>Ładowanie historii...</strong><span>Pobieram zapisane losowania.</span></div> : history.length === 0 ? <div className="empty-state"><History size={23} /><strong>{historyLoaded ? "Brak historii" : "Historia jeszcze nie została pobrana"}</strong><span>{historyLoaded ? "Po pierwszym losowaniu pojawi się ono tutaj." : "Kliknij odśwież, aby pobrać zapisane losowania."}</span></div> : history.map((stream) => <div key={stream.id}>
-              <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{new Date(stream.giveaways[0]?.created_at ?? Date.now()).toLocaleDateString("pl-PL")}</span></div>
-              {stream.giveaways.map((giveaway) => <div className="participant-row" key={giveaway.id}><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : "otwarte"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span></div>)}
+              <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{stream.connected_at ? new Date(stream.connected_at).toLocaleDateString("pl-PL") : "—"}</span></div>
+              {stream.giveaways.map((giveaway) => <div key={giveaway.id}>
+                <div className="participant-row"><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : giveaway.status === "open" ? "otwarte" : "zakończone"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span><button className="more-button" onClick={() => void toggleHistoryDetails(giveaway.id)} aria-label={expandedHistoryId === giveaway.id ? "Ukryj szczegóły" : "Pokaż szczegóły"}>{expandedHistoryId === giveaway.id ? <ChevronDown size={17} /> : <ArrowRight size={17} />}</button></div>
+                {expandedHistoryId === giveaway.id && <div style={{ margin: "0 0 12px 48px", padding: 14, borderRadius: 12, background: "rgba(120, 100, 180, 0.08)", border: "1px solid rgba(140, 120, 190, 0.18)" }}>
+                  {historyDetailLoading === giveaway.id ? <span>Pobieranie szczegółów...</span> : historyDetails[giveaway.id] ? <div>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 12 }}><strong>Szczegóły losowania</strong><button className="secondary-button" onClick={() => exportHistoryCsv(giveaway.id)}><Copy size={14} /> Eksportuj CSV</button></div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 14, fontSize: 13, opacity: .8 }}><span>Hasło: <strong>{historyDetails[giveaway.id].giveaway.keyword}</strong></span><span>Animacja: <strong>{historyDetails[giveaway.id].giveaway.animation === "wheel" ? "Koło" : "Skrzynka"}</strong></span><span>Czas: <strong>{historyDetails[giveaway.id].giveaway.duration_seconds}s</strong></span><span>Uczestnicy: <strong>{historyDetails[giveaway.id].entries.length}</strong></span><span>Zwycięzcy: <strong>{historyDetails[giveaway.id].winners.length}</strong></span></div>
+                    <strong style={{ display: "block", marginBottom: 8 }}>Zwycięzcy</strong>
+                    {historyDetails[giveaway.id].winners.length ? historyDetails[giveaway.id].winners.map((item) => <div key={item.drawOrder} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0" }}><span>#{item.drawOrder} {item.displayName}</span><span>{new Date(item.drawnAt).toLocaleString("pl-PL")}</span></div>) : <p style={{ opacity: .7 }}>Brak zwycięzców.</p>}
+                    <strong style={{ display: "block", margin: "12px 0 8px" }}>Uczestnicy</strong>
+                    <div style={{ maxHeight: 220, overflowY: "auto" }}>{historyDetails[giveaway.id].entries.map((entry, index) => <div key={entry.channelId || index} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "5px 0", borderBottom: "1px solid rgba(140,120,190,.12)" }}><span>{entry.displayName}<small style={{ display: "block", opacity: .65 }}>{entry.message}</small></span><span style={{ whiteSpace: "nowrap", opacity: .7 }}>{entry.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span></div>)}</div>
+                  </div> : <span>Nie udało się wczytać szczegółów. Zamknij i otwórz ponownie.</span>}
+                </div>}
+              </div>)}
             </div>)}
           </section>
 
