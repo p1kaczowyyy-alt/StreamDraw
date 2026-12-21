@@ -170,3 +170,56 @@ test("history rejects expired or revoked sessions without querying stream histor
   assert.equal((await response.json()).error, "SESSION_EXPIRED");
   assert.equal(streamQueries, 0);
 });
+
+
+test("YouTube chat maps ended chats, temporary upstream errors and network failures", async (t) => {
+  const cases = [
+    { label: "ended chat", upstream: () => new Response("{}", { status: 404 }), status: 410, error: "LIVE_CHAT_ENDED" },
+    { label: "temporary upstream error", upstream: () => new Response("{}", { status: 503 }), status: 502, error: "YOUTUBE_ERROR" },
+    { label: "network failure", upstream: () => { throw new Error("network unavailable"); }, status: 502, error: "YOUTUBE_UNAVAILABLE" },
+  ];
+
+  for (const item of cases) {
+    mockSessionFetch(t, async (url) => {
+      if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+      if (url.hostname === "www.googleapis.com") return item.upstream();
+      throw new Error("Unexpected request: " + url.href);
+    });
+
+    const response = await worker.fetch(request("/api/youtube/chat", {
+      method: "POST", body: { liveChatId: "chat_id_123" },
+    }), env);
+    assert.equal(response.status, item.status, item.label);
+    assert.equal((await response.json()).error, item.error, item.label);
+  }
+});
+
+test("YouTube chat rejects invalid page tokens before contacting Google", async (t) => {
+  let googleCalls = 0;
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.hostname === "www.googleapis.com") googleCalls += 1;
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/chat", {
+    method: "POST", body: { liveChatId: "chat_id_123", pageToken: "bad\\n token" },
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_PAGE_TOKEN");
+  assert.equal(googleCalls, 0);
+});
+
+test("YouTube chat reports malformed successful upstream JSON safely", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.hostname === "www.googleapis.com") return new Response("{", { status: 200 });
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/chat", {
+    method: "POST", body: { liveChatId: "chat_id_123" },
+  }), env);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "YOUTUBE_INVALID_RESPONSE");
+});
