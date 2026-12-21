@@ -299,3 +299,60 @@ test("giveaway state rejects a giveaway owned by another session", async (t) => 
   assert.equal(response.status, 403);
   assert.equal((await response.json()).error, "FORBIDDEN");
 });
+
+
+test("stream disconnect persists the timestamp for an owned stream", async (t) => {
+  const streamId = "11111111-1111-4111-8111-111111111111";
+  let patchedBody;
+  let patchUrl;
+  mockSessionFetch(t, async (url, init) => {
+    if (url.pathname.endsWith("/stream_sessions") && init?.method === "PATCH") {
+      patchUrl = url;
+      patchedBody = JSON.parse(init.body);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: streamId }]);
+    throw new Error("Unexpected request: " + url.pathname);
+  });
+
+  const response = await worker.fetch(request("/api/stream/disconnect", {
+    method: "POST", body: { streamSessionId: streamId },
+  }), env);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.disconnected, true);
+  assert.equal(typeof payload.disconnectedAt, "string");
+  assert.equal(patchUrl.searchParams.get("id"), "eq." + streamId);
+  assert.equal(patchUrl.searchParams.get("streamer_session_id"), "eq.owner-session");
+  assert.equal(patchedBody.disconnected_at, payload.disconnectedAt);
+});
+
+test("stream disconnect rejects a stream owned by another session", async (t) => {
+  let patchCalls = 0;
+  mockSessionFetch(t, async (url, init) => {
+    if (url.pathname.endsWith("/stream_sessions") && init?.method === "PATCH") patchCalls += 1;
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([]);
+    throw new Error("Unexpected request: " + url.pathname);
+  });
+
+  const response = await worker.fetch(request("/api/stream/disconnect", {
+    method: "POST", body: { streamSessionId: "11111111-1111-4111-8111-111111111111" },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "FORBIDDEN");
+  assert.equal(patchCalls, 0);
+});
+
+test("stream disconnect rejects an invalid session ID before querying Supabase", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(request("/api/stream/disconnect", {
+    method: "POST", body: { streamSessionId: "not-a-uuid" },
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_REQUEST");
+  assert.equal(calls, 0);
+});
