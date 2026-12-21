@@ -12,10 +12,11 @@ StreamDraw korzysta z Supabase wyłącznie po stronie Cloudflare Worker. Przegl�
 
 W Supabase przejdź do **SQL Editor → New query**. Otwórz pliki z katalogu `supabase/migrations` i wykonaj je kolejno, każdy jako osobne zapytanie:
 
-1. `20261220000001_initial_history_schema.sql` — tworzy tabele sesji, transmisji, losowań, uczestników, zwycięzców i tokenów OBS oraz włącza RLS.
+1. `20261220000001_initial_history_schema.sql` — tworzy tabele sesji, transmisji, losowań, uczestników, zwycięzców oraz włącza RLS.
 2. `20261221000002_atomic_giveaway_draw.sql` — dodaje atomową funkcję losowania zwycięzcy.
 3. `20261221000003_atomic_entry_sync.sql` — dodaje bezpieczną synchronizację uczestników w partiach.
 4. `20261221000004_atomic_entry_clear.sql` — dodaje atomowe czyszczenie listy uczestników.
+5. `20261221000005_remove_obs_overlay.sql` — usuwa pozostałości starej nakładki OBS.
 
 Nie pomijaj migracji ani nie zmieniaj ich kolejności. Upewnij się, że każde zapytanie zakończyło się bez błędów.
 
