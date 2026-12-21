@@ -66,5 +66,6 @@ Wykonaj w Supabase wszystkie migracje w kolejności:
 3. `20261221000003_atomic_entry_sync.sql`
 4. `20261221000004_atomic_entry_clear.sql`
 5. `20261221000005_remove_obs_overlay.sql` — usuwa pozostałości starej nakładki OBS.
+5. `20261221000005_remove_obs_overlay.sql` — usuwa pozostałości starej nakładki OBS.
 
 Szczegóły konfiguracji: [SUPABASE_SETUP.md](SUPABASE_SETUP.md) i [YOUTUBE_API_SETUP.md](YOUTUBE_API_SETUP.md).
