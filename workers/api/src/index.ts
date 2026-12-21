@@ -419,8 +419,9 @@ export default {
         return json({ error: "INVALID_REQUEST", message: "Nieprawidłowa lista uczestników." }, 400, origin, allowedOrigin);
       }
       const entries = body.entries as Array<{ channelId?: unknown; displayName?: unknown; message?: unknown; eligible?: unknown }>;
-      if (entries.some((entry) => typeof entry.channelId !== "string" || entry.channelId.length > 128 ||
-          typeof entry.displayName !== "string" || entry.displayName.length > 100 ||
+      if (entries.some((entry) => !entry || typeof entry !== "object" ||
+          typeof entry.channelId !== "string" || entry.channelId.length < 1 || entry.channelId.length > 128 ||
+          typeof entry.displayName !== "string" || entry.displayName.length < 1 || entry.displayName.length > 100 ||
           typeof entry.message !== "string" || entry.message.length > 500 || typeof entry.eligible !== "boolean")) {
         return json({ error: "INVALID_ENTRIES" }, 400, origin, allowedOrigin);
       }
@@ -430,10 +431,11 @@ export default {
           expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
         });
         if (!owner[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
-        const giveaways = await selectRows<{ id: string; stream_session_id: string }>(env, "giveaway_sessions", {
-          select: "id,stream_session_id", id: `eq.${body.giveawaySessionId}`, limit: "1",
+        const giveaways = await selectRows<{ id: string; stream_session_id: string; status: string }>(env, "giveaway_sessions", {
+          select: "id,stream_session_id,status", id: `eq.${body.giveawaySessionId}`, limit: "1",
         });
         if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        if (giveaways[0].status !== "open") return json({ error: "GIVEAWAY_ALREADY_DRAWN", message: "Lista uczestników jest zablokowana po pierwszym losowaniu." }, 409, origin, allowedOrigin);
         const streams = await selectRows<{ id: string }>(env, "stream_sessions", {
           select: "id", id: `eq.${giveaways[0].stream_session_id}`,
           streamer_session_id: `eq.${owner[0].id}`, limit: "1",
