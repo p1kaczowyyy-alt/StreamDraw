@@ -799,6 +799,12 @@ export default {
           streamer_session_id: `eq.${sessions[0].id}`,
           order: "connected_at.desc",
           limit: "100",
+          // Bound nested history too: long-running sessions must not return
+          // an unbounded number of giveaways or winners in one response.
+          "giveaway_sessions.order": "created_at.desc",
+          "giveaway_sessions.limit": "50",
+          "giveaway_sessions.giveaway_winners.order": "draw_order.asc",
+          "giveaway_sessions.giveaway_winners.limit": "50",
         });
         const history = streams.map((stream) => ({
           id: stream.id,
