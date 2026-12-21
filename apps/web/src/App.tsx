@@ -151,17 +151,58 @@ function DashboardApp() {
       const loadedHistory = data.history ?? [];
       setHistory(loadedHistory);
       const activeStream = loadedHistory.find((stream) => !stream.disconnected_at && stream.youtube_video_id && stream.youtube_live_chat_id);
-      if (activeStream && !connectedStream) {
-        setConnectedStream({
-          videoId: activeStream.youtube_video_id!,
-          liveChatId: activeStream.youtube_live_chat_id!,
-          title: activeStream.video_title,
-          channelTitle: activeStream.channel_title,
-          streamSessionId: activeStream.id,
-          status: "connected",
-        });
-        setStreamUrl("https://www.youtube.com/watch?v=" + activeStream.youtube_video_id);
-        setNotice("Przywrócono ostatnią aktywną transmisję. Ponownie odbieramy czat.");
+      if (activeStream) {
+        if (!connectedStream) {
+          setConnectedStream({
+            videoId: activeStream.youtube_video_id!,
+            liveChatId: activeStream.youtube_live_chat_id!,
+            title: activeStream.video_title,
+            channelTitle: activeStream.channel_title,
+            streamSessionId: activeStream.id,
+            status: "connected",
+          });
+          setStreamUrl("https://www.youtube.com/watch?v=" + activeStream.youtube_video_id);
+          setNotice("Przywrócono ostatnią aktywną transmisję. Ponownie odbieramy czat.");
+        }
+
+        const activeGiveaway = activeStream.giveaways.find((giveaway) => giveaway.status === "open" || giveaway.status === "drawn");
+        if (activeGiveaway) {
+          const state = await authorizedFetch(
+            "/api/giveaway/state?giveawaySessionId=" + encodeURIComponent(activeGiveaway.id),
+            undefined,
+            "GET",
+          ) as {
+            giveaway: { id: string; prize: string; keyword: string; animation: "wheel" | "case"; duration_seconds: number; no_repeat: boolean; status: string };
+            entries: Array<{ channelId: string; displayName: string; message: string; eligible: boolean; firstSeenAt: string }>;
+            winners: Array<{ displayName: string; drawOrder: number; drawnAt: string }>;
+          };
+          setGiveawaySessionId(state.giveaway.id);
+          setPrize(state.giveaway.prize);
+          setKeyword(state.giveaway.keyword);
+          setAnimation(state.giveaway.animation);
+          setDuration(String(state.giveaway.duration_seconds));
+          setNoRepeat(state.giveaway.no_repeat);
+          setParticipants(state.entries.map((entry, index) => ({
+            name: entry.displayName,
+            message: entry.message,
+            time: new Date(entry.firstSeenAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            eligible: entry.eligible,
+            color: ["violet", "blue", "orange", "pink", "green", "cyan", "yellow", "red", "indigo"][index % 9],
+            authorChannelId: entry.channelId,
+          })));
+          const restoredWinners = state.winners.map((item) => ({
+            display_name: item.displayName,
+            draw_order: item.drawOrder,
+          }));
+          setCurrentWinners(restoredWinners);
+          setWinner(restoredWinners.at(-1) ?? null);
+          setNotice("Przywrócono transmisję, uczestników i ustawienia losowania.");
+        } else {
+          setGiveawaySessionId("");
+          setParticipants([]);
+          setCurrentWinners([]);
+          setWinner(null);
+        }
       }
       setHistoryLoaded(true);
     } catch (error) {
