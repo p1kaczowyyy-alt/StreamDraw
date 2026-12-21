@@ -46,9 +46,20 @@ function DashboardApp() {
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
   async function ensureSession() {
-    if (sessionToken) return sessionToken;
-    const response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
-    const data = await response.json() as { sessionToken?: string; message?: string };
+    const existingToken = sessionToken || localStorage.getItem("streamdraw_session") || "";
+    if (existingToken) return existingToken;
+    let response: Response;
+    try {
+      response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
+    } catch {
+      throw new Error("Nie można połączyć się z serwerem StreamDraw. Sprawdź internet i spróbuj ponownie.");
+    }
+    let data: { sessionToken?: string; message?: string };
+    try {
+      data = await response.json() as typeof data;
+    } catch {
+      throw new Error("Serwer nie zwrócił prawidłowej odpowiedzi podczas tworzenia sesji.");
+    }
     if (!response.ok || !data.sessionToken) throw new Error(data.message ?? "Nie udało się utworzyć prywatnej sesji.");
     localStorage.setItem("streamdraw_session", data.sessionToken);
     setSessionToken(data.sessionToken);
@@ -70,6 +81,10 @@ function DashboardApp() {
     try { data = await response.json() as typeof data; }
     catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
     if (!response.ok) {
+      if (response.status === 401 || data.error === "UNAUTHORIZED" || data.error === "SESSION_EXPIRED") {
+        localStorage.removeItem("streamdraw_session");
+        setSessionToken("");
+      }
       const friendlyErrors: Record<string, string> = {
         UNAUTHORIZED: "Sesja wygasła. Odśwież stronę, aby utworzyć nową sesję.",
         SESSION_EXPIRED: "Sesja wygasła. Odśwież stronę, aby kontynuować.",
@@ -200,11 +215,16 @@ function DashboardApp() {
 
         const delay = Math.min(Math.max(result.pollingIntervalMillis ?? 5000, 1000), 30000);
         timer = setTimeout(poll, delay);
-      } catch {
-        if (!stopped) {
-          setNotice("Utracono połączenie z odczytem czatu. Spróbuję ponownie za chwilę.");
-          timer = setTimeout(poll, 8000);
+      } catch (error) {
+        if (stopped) return;
+        const sessionExpired = error instanceof Error && error.message.includes("Sesja wygasła");
+        if (sessionExpired) {
+          setNotice("Sesja wygasła. Połącz transmisję ponownie, aby utworzyć nową sesję.");
+          setConnectedStream(null);
+          return;
         }
+        setNotice("Utracono połączenie z odczytem czatu. Spróbuję ponownie za chwilę.");
+        timer = setTimeout(poll, 8000);
       }
     };
 
