@@ -1,3 +1,6 @@
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 const REQUIRED_HEADERS = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
@@ -77,7 +80,7 @@ export async function runSmokeChecks({ apiUrl, frontendOrigin, fetchImpl = fetch
   return checks;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const apiUrl = process.env.STREAMDRAW_API_URL;
   const frontendOrigin = process.env.STREAMDRAW_FRONTEND_ORIGIN;
   if (!apiUrl || !frontendOrigin) {
