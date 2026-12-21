@@ -129,8 +129,8 @@ function DashboardApp() {
     return data;
   }
 
-  async function loadHistory() {
-    if (!sessionToken || historyLoading) return;
+  async function loadHistory(force = false) {
+    if (!sessionToken || (historyLoading && !force)) return;
     setHistoryLoading(true);
     try {
       const data = await authorizedFetch("/api/history", undefined, "GET") as { history?: typeof history };
@@ -357,7 +357,7 @@ function DashboardApp() {
       setWinner(result.winner);
       setCurrentWinners((previous) => [...previous, result.winner]);
       setNotice(`Zwycięzca #${result.winner.draw_order}: ${result.winner.display_name}`);
-      await loadHistory();
+      await loadHistory(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Losowanie nie powiodło się.");
     } finally { setDrawing(false); }
