@@ -80,6 +80,11 @@ test("history returns only the current session streams and sorts giveaways and w
   const response = await worker.fetch(request("/api/history"), env);
   assert.equal(response.status, 200);
   assert.equal(streamQuery.searchParams.get("streamer_session_id"), "eq.owner-session");
+  assert.equal(streamQuery.searchParams.get("limit"), "100");
+  assert.equal(streamQuery.searchParams.get("giveaway_sessions.order"), "created_at.desc");
+  assert.equal(streamQuery.searchParams.get("giveaway_sessions.limit"), "50");
+  assert.equal(streamQuery.searchParams.get("giveaway_sessions.giveaway_winners.order"), "draw_order.asc");
+  assert.equal(streamQuery.searchParams.get("giveaway_sessions.giveaway_winners.limit"), "50");
   const payload = await response.json();
   assert.equal(payload.history.length, 1);
   assert.equal(payload.history[0].giveaways[0].id, "giveaway-1");
@@ -146,4 +151,49 @@ test("YouTube chat maps a 403 response to a clear unavailable-or-quota error", a
   }), env);
   assert.equal(response.status, 502);
   assert.equal((await response.json()).error, "CHAT_UNAVAILABLE_OR_QUOTA");
+});
+
+
+test("draw endpoint maps an empty eligible pool to a conflict without returning a winner", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let rpcCalls = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
+      rpcCalls += 1;
+      return Response.json({ message: "NO_ELIGIBLE_ENTRIES" }, { status: 400 });
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(drawRequest(), env);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "NO_ELIGIBLE_ENTRIES");
+  assert.equal(rpcCalls, 1);
+});
+
+test("draw endpoint does not expose a database winner when the giveaway is not open", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let rpcCalls = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
+      rpcCalls += 1;
+      return Response.json({ message: "GIVEAWAY_NOT_OPEN" }, { status: 400 });
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(drawRequest(), env);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "GIVEAWAY_NOT_OPEN");
+  assert.equal(rpcCalls, 1);
 });
