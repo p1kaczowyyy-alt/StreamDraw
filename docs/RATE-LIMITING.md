@@ -18,4 +18,4 @@ Wrangler must be version 4.36.0 or later for the Rate Limiting API. The API is a
 
 ## Local tests
 
-The Worker tests provide mock bindings, so rate-limit behavior can be tested without contacting Cloudflare. A local environment that does not define the bindings skips enforcement; production must deploy with all three bindings configured.
+The Worker tests provide mock bindings, so rate-limit behavior can be tested without contacting Cloudflare. A local environment that does not define the bindings skips enforcement; production must deploy with all three bindings configured. The deployment smoke check verifies API health and CORS, but it does not inspect Cloudflare binding configuration or prove that quota limits are tuned for a particular audience size.
