@@ -1,60 +1,59 @@
-# YouTube API setup
+# Konfiguracja YouTube Data API
 
-StreamDraw uses one YouTube Data API v3 key owned by the project. Streamers do **not** need to create API keys or sign in.
+StreamDraw korzysta z jednego klucza YouTube Data API v3 należącego do projektu. Streamerzy nie muszą tworzyć własnych kluczy ani logować się do Google.
 
-## 1. Create the API key
+## 1. Utwórz klucz API
 
-1. Open the Google Cloud Console and create/select a project.
-2. Enable **YouTube Data API v3** for that project.
-3. Create an API key in **APIs & Services → Credentials**.
-4. Restrict the key to YouTube Data API v3 where Google Cloud offers API restrictions.
-5. Do not put the key in frontend code, GitHub, screenshots, or chat messages.
+1. Otwórz [Google Cloud Console](https://console.cloud.google.com/).
+2. Utwórz lub wybierz projekt.
+3. Włącz **YouTube Data API v3**.
+4. Przejdź do **APIs & Services → Credentials** i utwórz API key.
+5. Ogranicz klucz do YouTube Data API v3, jeśli Google Cloud udostępnia taką opcję.
 
-## 2. Add it as a Cloudflare Worker secret
+Nie umieszczaj klucza w kodzie frontendu, GitHubie, screenshotach ani publicznych zgłoszeniach.
 
-From the repository's `workers/api` directory, configure the secret for the Worker:
+## 2. Dodaj klucz jako sekret Workera
+
+W Cloudflare otwórz Workera **streamdraw** → **Settings → Variables and Secrets**. Dodaj `YOUTUBE_API_KEY` jako **Secret**.
+
+Alternatywnie, z katalogu `workers/api` możesz użyć:
 
 ```bash
 npx wrangler secret put YOUTUBE_API_KEY
 ```
 
-Paste the key only into the Wrangler prompt. Alternatively, in the Cloudflare dashboard open the `streamdraw-api` Worker and add `YOUTUBE_API_KEY` under **Settings → Variables and Secrets** as a secret.
+Wklej klucz wyłącznie w promptcie Wranglera. Worker używa go po stronie serwera i nie zwraca go przez API.
 
-The Worker reads the value from its server-side environment. It is never returned by an API route.
+## 3. Ustaw dozwoloną domenę
 
-## 3. Configure the allowed website origin
-
-Set `ALLOWED_ORIGIN` in `workers/api/wrangler.toml` to the exact deployed frontend origin, with no trailing slash, for example:
+W ustawieniu `ALLOWED_ORIGIN` Workera podaj dokładny adres strony, bez końcowego ukośnika, np.:
 
 ```toml
 [vars]
-ALLOWED_ORIGIN = "https://your-site.pages.dev"
+ALLOWED_ORIGIN = "https://twoja-strona.pages.dev"
 ```
 
-Keep `http://localhost:5173` only for local development. Deploy the Worker again after changing the variable.
+Wartość `http://localhost:5173` służy wyłącznie do lokalnego developmentu. Po zmianie ustawienia wykonaj redeploy Workera.
 
-## 4. Endpoint
+## 4. Integracja
 
-The first integration endpoint is:
+- `POST /api/youtube/resolve` — przyjmuje adres transmisji YouTube i sprawdza, czy jest aktywna oraz czy ma dostępny live chat.
+- `POST /api/youtube/chat` — pobiera wiadomości czatu, używając identyfikatora czatu i tokenu kolejnej strony.
+- Oba endpointy wymagają aktywnej sesji StreamDraw w nagłówku `Authorization: Bearer <token>`.
+- Czat jest pobierany przez backend. Frontend buduje listę uczestników na podstawie identyfikatorów kanałów, a uczestnicy są synchronizowani z bazą dla danego losowania.
 
-- `POST /api/youtube/resolve`
-- JSON body: `{"url":"https://www.youtube.com/watch?v=VIDEO_ID"}`
+Obsługiwane są typowe adresy YouTube: watch, live, embed, shorts i youtu.be.
 
-It accepts standard YouTube watch, live, embed, shorts, and youtu.be URLs. It returns the video title, channel name, video ID, and active live-chat ID only when YouTube reports an active chat.
+Typowe błędy:
+- `400 INVALID_YOUTUBE_URL` — nieobsługiwany lub nieprawidłowy link.
+- `404 VIDEO_NOT_FOUND` — transmisja nie istnieje lub nie jest dostępna.
+- `422 LIVE_CHAT_UNAVAILABLE` — brak aktywnego czatu.
+- `401 UNAUTHORIZED` — brak aktywnej sesji StreamDraw.
+- `503 SERVER_NOT_CONFIGURED` — brak sekretu API na Workerze.
+- `502 YOUTUBE_API_UNAVAILABLE` — YouTube odrzuciło żądanie lub wystąpił problem po stronie API.
 
-Possible expected responses include:
+## Limity i testy
 
-- `400 INVALID_YOUTUBE_URL` — link is not a supported YouTube URL.
-- `404 VIDEO_NOT_FOUND` — video ID does not exist or is not accessible.
-- `422 LIVE_CHAT_UNAVAILABLE` — no active live chat is available.
-- `503 SERVER_NOT_CONFIGURED` — the Worker secret has not been configured.
-- `502 YOUTUBE_API_UNAVAILABLE` — YouTube rejected the API request; check the key and quota.
+YouTube Data API ma dzienne limity jednostek. Odczyty czatu mogą szybko zużywać przydział, dlatego przed testami na żywo sprawdź zużycie quota w Google Cloud Console.
 
-## Security notes
-
-- The API key must remain a Cloudflare Worker secret.
-- CORS is configured for the exact frontend origin, but CORS is not authentication or rate limiting.
-- The frontend must never call Google APIs directly with the private project key.
-- The resolve endpoint returns the active chat ID. The separate `POST /api/youtube/chat` endpoint accepts `{ "liveChatId": "...", "pageToken": "..." }` and returns text messages, the next page token, and YouTube's recommended polling interval. The dashboard uses that interval to request new messages and builds a participant list using channel IDs. It does not yet store sessions or select giveaway winners.
-- Add request rate limiting before opening the endpoint to unrestricted public traffic.
-\n## Before public launch\n\nThe chat endpoint currently has no per-IP or per-session rate limiter. Do not deploy it for unrestricted public use until rate limiting and abuse protection are configured. CORS is not an access-control mechanism and can be spoofed by non-browser clients. The endpoint must also be tested against real public streams and YouTube API quota behavior.\n
+Endpointy nie mają jeszcze kompletnego limitowania per IP/sesję. Nie otwieraj aplikacji dla nieograniczonego ruchu publicznego przed dodaniem rate limitingu i ochrony przed nadużyciami. CORS nie zastępuje tych zabezpieczeń. Przetestuj działanie na prawdziwej publicznej transmisji, w tym zachowanie po zakończeniu live i po wyczerpaniu quota.
