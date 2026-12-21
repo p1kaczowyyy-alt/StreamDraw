@@ -11,30 +11,6 @@ type ChatMessage = { name: string; message: string; time: string; color: string;
 type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; streamSessionId: string; status: "connected" };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
-const initialParticipants: Participant[] = [
-  { name: "KacperYT", message: "!join", time: "21:42:08", eligible: true, color: "violet" },
-  { name: "MatiLive", message: "!join", time: "21:42:11", eligible: true, color: "blue" },
-  { name: "Pixel_plays", message: "!join", time: "21:42:14", eligible: true, color: "orange" },
-  { name: "natalia.exe", message: "hejka wszystkim", time: "21:42:17", eligible: false, color: "pink" },
-  { name: "xRafcio", message: "!join", time: "21:42:19", eligible: true, color: "green" },
-  { name: "OskarGaming", message: "!join", time: "21:42:22", eligible: true, color: "cyan" },
-  { name: "kubuś_2009", message: "siema", time: "21:42:25", eligible: false, color: "yellow" },
-  { name: "ZiomQ", message: "!join", time: "21:42:29", eligible: true, color: "red" },
-  { name: "MikołajTV", message: "!join", time: "21:42:33", eligible: true, color: "indigo" },
-];
-
-const initialChat: ChatMessage[] = [
-  { name: "KacperYT", message: "siemaaa 🔥", time: "21:42", color: "violet" },
-  { name: "MatiLive", message: "!join", time: "21:42", color: "blue" },
-  { name: "Pixel_plays", message: "ale fajny stream", time: "21:42", color: "orange" },
-  { name: "natalia.exe", message: "powodzenia wszystkim 💜", time: "21:42", color: "pink" },
-  { name: "xRafcio", message: "!join", time: "21:42", color: "green" },
-  { name: "OskarGaming", message: "!join", time: "21:42", color: "cyan" },
-  { name: "kubuś_2009", message: "kiedy kolejny turniej?", time: "21:42", color: "yellow" },
-  { name: "ZiomQ", message: "!join", time: "21:42", color: "red" },
-  { name: "MikołajTV", message: "!join", time: "21:42", color: "indigo" },
-];
-
 const colorClass = (color: string) => `avatar-${color}`;
 
 function App() {
