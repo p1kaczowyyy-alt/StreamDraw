@@ -13,7 +13,7 @@ const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: s
 
 const colorClass = (color: string) => `avatar-${color}`;
 
-function App() {
+function DashboardApp() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -439,6 +439,10 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł." : "Oczekiwanie na połączenie z serwerem..."}</small>}
     <div className="obs-overlay-footer"><span /> WYNIK AKTUALIZUJE SIĘ AUTOMATYCZNIE</div>
   </div></main>;
+}
+
+function App() {
+  return window.location.pathname === "/overlay" ? <OverlayPage apiBaseUrl={API_BASE_URL} /> : <DashboardApp />;
 }
 
 export default App;
