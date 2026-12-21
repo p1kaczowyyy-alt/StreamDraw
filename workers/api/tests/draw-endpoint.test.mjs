@@ -77,3 +77,79 @@ test("draw endpoint returns the winner only after verifying ownership", async (t
   assert.equal(payload.winner.display_name, "Uczestnik");
   assert.ok(calls.indexOf("/rest/v1/stream_sessions") < calls.indexOf("/rest/v1/rpc/draw_giveaway_winner"));
 });
+
+
+function clearRequest(token = "a".repeat(64)) {
+  return new Request("https://api.example/api/giveaway/entries/clear", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ giveawaySessionId: "123e4567-e89b-42d3-a456-426614174000" }),
+  });
+}
+
+test("clear participants refuses to modify a giveaway after it has been drawn", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let deleteCalls = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) {
+      return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1", status: "drawn" }]);
+    }
+    if (url.pathname.endsWith("/giveaway_entries")) deleteCalls += 1;
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(clearRequest(), env);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "GIVEAWAY_ALREADY_DRAWN");
+  assert.equal(deleteCalls, 0);
+});
+
+test("clear participants refuses to delete entries belonging to another session", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let deleteCalls = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) {
+      return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1", status: "open" }]);
+    }
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([]);
+    if (url.pathname.endsWith("/giveaway_entries")) deleteCalls += 1;
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(clearRequest(), env);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "FORBIDDEN");
+  assert.equal(deleteCalls, 0);
+});
+
+test("clear participants deletes entries only after ownership and open-status checks", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    calls.push({ path: url.pathname, method: init?.method ?? "GET" });
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    if (url.pathname.endsWith("/giveaway_sessions")) {
+      return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1", status: "open" }]);
+    }
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/giveaway_entries") && init?.method === "DELETE") return new Response(null, { status: 204 });
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(clearRequest(), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { cleared: true });
+  assert.deepEqual(calls.at(-1), { path: "/rest/v1/giveaway_entries", method: "DELETE" });
+});
