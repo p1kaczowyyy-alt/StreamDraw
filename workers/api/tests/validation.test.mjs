@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enforceBodyLimit, extractVideoId } from "../src/validation.ts";
+import { enforceBodyLimit, extractVideoId, isJsonContentType } from "../src/validation.ts";
 
 test("extractVideoId accepts supported YouTube URL formats", () => {
   const id = "AbCdEf12345";
@@ -52,4 +52,27 @@ test("enforceBodyLimit rejects oversized declared and streamed bodies", async ()
     body: "x".repeat(101),
   });
   assert.equal(await enforceBodyLimit(streamed, 100), null);
+});
+
+
+test("isJsonContentType accepts JSON with optional valid parameters", () => {
+  for (const value of [
+    "application/json",
+    "Application/JSON",
+    "application/json; charset=utf-8",
+    " application/json ; charset=UTF-8 ",
+  ]) assert.equal(isJsonContentType(value), true, value);
+});
+
+test("isJsonContentType rejects lookalike and malformed media types", () => {
+  for (const value of [
+    null,
+    "",
+    "text/plain",
+    "application/jsonp",
+    "application/jsonx",
+    "application/json; charset",
+    "application/json; charset=\\"utf-8",
+    "application/json\\r\\nX-Injected: yes",
+  ]) assert.equal(isJsonContentType(value), false, String(value));
 });
