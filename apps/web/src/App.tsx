@@ -18,6 +18,7 @@ function DashboardApp() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  const participantSearchRef = useRef<HTMLInputElement>(null);
   const seenChatMessageIds = useRef(new Set<string>());
   const syncedParticipants = useRef(new Map<string, string>());
   const syncedGiveawayId = useRef("");
@@ -103,7 +104,7 @@ function DashboardApp() {
     const names = [...details.winners]
       .sort((a, b) => a.drawOrder - b.drawOrder)
       .map((item) => item.drawOrder + ". " + item.displayName)
-      .join("\\n");
+      .join("\n");
     try {
       await navigator.clipboard.writeText(names);
       setNotice("Skopiowano listę zwycięzców.");
@@ -298,6 +299,17 @@ function DashboardApp() {
   }, [chat, autoScroll]);
 
   useEffect(() => {
+    const handleSearchShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        participantSearchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
+
+  useEffect(() => {
     if (giveawaySessionId || winner) return;
     const normalizedKeyword = keyword.trim().toLocaleLowerCase();
     setParticipants((previous) => {
@@ -323,7 +335,6 @@ function DashboardApp() {
     if (connectionLock.current || connecting) return;
     connectionLock.current = true;
     setNotice("");
-    setConnectedStream(null);
     setConnecting(true);
 
     try {
@@ -704,7 +715,7 @@ function DashboardApp() {
             <section className="panel-card participants-panel" id="uczestnicy">
               <div className="panel-heading"><div><h2><Users size={17} /> Uczestnicy</h2><p>Osoby, które napisały na czacie</p></div><button className="more-button" aria-label="Więcej opcji" onClick={() => setNotice("Listę uczestników możesz wyczyścić przyciskiem w stopce tej sekcji.")}><MoreHorizontal size={19} /></button></div>
               <div className="participant-summary"><div><strong>{eligibleCount}</strong><span>zakwalifikowanych</span></div><div><strong>{participants.length - eligibleCount}</strong><span>pozostałych</span></div><div><strong>{participants.length}</strong><span>łącznie</span></div></div>
-              <div className="search-box"><Search size={16} /><input placeholder="Szukaj użytkownika..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></div>
+              <div className="search-box"><Search size={16} /><input ref={participantSearchRef} aria-label="Szukaj uczestników" placeholder="Szukaj użytkownika..." value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setQuery(""); }} /><kbd>Ctrl K</kbd></div>
               <div className="filter-tabs">
                 <button className={filter === "all" ? "selected" : ""} onClick={() => setFilter("all")}>Wszyscy <span>{participants.length}</span></button>
                 <button className={filter === "eligible" ? "selected" : ""} onClick={() => setFilter("eligible")}>Uczestnicy <span>{eligibleCount}</span></button>
