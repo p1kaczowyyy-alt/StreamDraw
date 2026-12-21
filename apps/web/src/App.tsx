@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
@@ -16,6 +16,7 @@ const colorClass = (color: string) => `avatar-${color}`;
 function App() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
@@ -70,6 +71,11 @@ function App() {
   }
 
   useEffect(() => { void loadHistory(); }, [sessionToken]);
+
+  useEffect(() => {
+    if (!autoScroll || !chatContainerRef.current) return;
+    chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+  }, [chat, autoScroll]);
 
   const filteredParticipants = useMemo(() => participants.filter((person) => {
     const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
@@ -367,7 +373,7 @@ function App() {
             <section className="panel-card chat-panel" id="czat">
               <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "LIVE DEMO"}</span></div>
               <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Letni stream z widzami 🔥"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Przykładowa transmisja • DEMO"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
-              <div className="chat-messages">
+              <div className="chat-messages" ref={chatContainerRef}>
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
               </div>
               <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setNotice("Wklej ponownie link do transmisji, aby wznowić połączenie."); }}><Play size={13} /> Rozłącz</button></div>
