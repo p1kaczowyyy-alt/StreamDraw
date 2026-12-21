@@ -577,7 +577,24 @@ export default {
             order: "created_at.desc",
             limit: "100",
           });
-          return { ...stream, giveaways };
+          const giveawaysWithWinners = await Promise.all(giveaways.map(async (giveaway) => {
+            const winnerRows = await selectRows<{ id: string; entry_id: string; draw_order: number; drawn_at: string }>(env, "giveaway_winners", {
+              select: "id,entry_id,draw_order,drawn_at",
+              giveaway_session_id: `eq.${String(giveaway.id)}`,
+              order: "draw_order.asc",
+              limit: "100",
+            });
+            const winners = await Promise.all(winnerRows.map(async (winner) => {
+              const entries = await selectRows<{ display_name: string }>(env, "giveaway_entries", {
+                select: "display_name",
+                id: `eq.${winner.entry_id}`,
+                limit: "1",
+              });
+              return { id: winner.id, display_name: entries[0]?.display_name ?? "Usunięty użytkownik", draw_order: winner.draw_order, drawn_at: winner.drawn_at };
+            }));
+            return { ...giveaway, winners };
+          }));
+          return { ...stream, giveaways: giveawaysWithWinners };
         }));
         return json({ history }, 200, origin, allowedOrigin);
       } catch {
