@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, LogOut,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
-  Search, ShieldCheck, Sparkles, Trophy, X,
+  Search, ShieldCheck, Sparkles, Trophy, X, KeyRound, LogIn,
   Users, WandSparkles, Youtube, MonitorPlay, Copy
 } from "lucide-react";
 
@@ -351,6 +351,63 @@ function DashboardApp() {
     const matchesFilter = filter === "all" || (filter === "eligible" ? person.eligible : !person.eligible);
     return matchesQuery && matchesFilter;
   }), [participants, query, filter]);
+
+  async function copyRecoveryKey() {
+    const token = sessionToken || localStorage.getItem("streamdraw_session") || "";
+    if (!token) {
+      setNotice("Nie ma aktywnej sesji do zabezpieczenia.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(token);
+      setNotice("Skopiowano klucz odzyskiwania. Przechowuj go jak hasło — daje dostęp do Twojej historii losowań.");
+    } catch {
+      window.prompt("Skopiuj klucz odzyskiwania i przechowuj go w bezpiecznym miejscu:", token);
+      setNotice("Klucz odzyskiwania wyświetlono. Nie udostępniaj go innym osobom.");
+    }
+  }
+
+  async function restorePrivateSession() {
+    const candidate = window.prompt("Wklej klucz odzyskiwania poprzedniej sesji StreamDraw:");
+    if (candidate === null) return;
+    const token = candidate.trim();
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      setNotice("Klucz ma nieprawidłowy format. Sprawdź, czy skopiowano cały klucz.");
+      return;
+    }
+    setDisconnecting(true);
+    try {
+      let response: Response;
+      try {
+        response = await fetch(API_BASE_URL + "/api/history", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + token },
+        });
+      } catch {
+        throw new Error("Nie można połączyć się z serwerem. Sprawdź internet i spróbuj ponownie.");
+      }
+      if (response.status === 401) throw new Error("Ten klucz jest nieprawidłowy, wygasł lub został unieważniony.");
+      if (!response.ok) throw new Error("Nie udało się zweryfikować klucza. Spróbuj ponownie później.");
+      const data = await response.json() as { streams?: unknown[] };
+      localStorage.setItem("streamdraw_session", token);
+      setSessionToken(token);
+      setHistory(Array.isArray(data.streams) ? data.streams as typeof history : []);
+      setHistoryDetails({});
+      setHistoryLoaded(true);
+      setConnectedStream(null);
+      setParticipants([]);
+      setChat([]);
+      setGiveawaySessionId("");
+      setWinner(null);
+      setCurrentWinners([]);
+      setOverlayUrl("");
+      setNotice("Przywrócono prywatną sesję i historię losowań. Połącz ponownie transmisję, aby wznowić odbieranie czatu.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie udało się przywrócić sesji.");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
 
   async function endPrivateSession() {
     if (!sessionToken || disconnecting) return;
@@ -837,7 +894,14 @@ function DashboardApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane prywatne</small></div></div>
-          <button className="sidebar-logout" type="button" onClick={() => void endPrivateSession()} disabled={!sessionToken || disconnecting}><LogOut size={14} /> {disconnecting ? "Kończenie sesji..." : "Zakończ sesję"}</button>
+          {sessionToken ? (
+            <>
+              <button className="sidebar-recovery" type="button" onClick={() => void copyRecoveryKey()} disabled={disconnecting}><KeyRound size={14} /> Kopiuj klucz odzyskiwania</button>
+              <button className="sidebar-logout" type="button" onClick={() => void endPrivateSession()} disabled={disconnecting}><LogOut size={14} /> {disconnecting ? "Przetwarzanie..." : "Zakończ sesję"}</button>
+            </>
+          ) : (
+            <button className="sidebar-recovery" type="button" onClick={() => void restorePrivateSession()} disabled={disconnecting}><LogIn size={14} /> {disconnecting ? "Przywracanie..." : "Przywróć sesję"}</button>
+          )}
           <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
           <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
         </div>
