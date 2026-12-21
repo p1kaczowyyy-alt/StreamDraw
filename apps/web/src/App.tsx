@@ -404,6 +404,13 @@ function DashboardApp() {
     setChatPolling(true);
 
     const poll = async () => {
+      if (stopped) return;
+      // Do not spend YouTube API quota while the dashboard is in a background tab.
+      if (document.visibilityState === "hidden") {
+        setChatPolling(false);
+        timer = setTimeout(poll, 5000);
+        return;
+      }
       const controller = new AbortController();
       activeController = controller;
       const requestTimeout = setTimeout(() => controller.abort(), 25000);
@@ -479,6 +486,11 @@ function DashboardApp() {
       } catch (error) {
         clearTimeout(requestTimeout);
         if (stopped) return;
+        if (document.visibilityState === "hidden") {
+          setChatPolling(false);
+          timer = setTimeout(poll, 5000);
+          return;
+        }
         const message = controller.signal.aborted
           ? "Przekroczono czas oczekiwania na odpowiedź czatu YouTube."
           : error instanceof Error ? error.message : "Nieznany błąd odczytu czatu.";
@@ -518,9 +530,21 @@ function DashboardApp() {
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        if (timer) clearTimeout(timer);
+        activeController?.abort();
+        setChatPolling(false);
+      } else {
+        if (timer) clearTimeout(timer);
+        void poll();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     void poll();
     return () => {
       stopped = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (timer) clearTimeout(timer);
       activeController?.abort();
     };
