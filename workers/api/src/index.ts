@@ -445,7 +445,7 @@ export default {
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
       if (typeof body.streamSessionId !== "string" || !UUID_PATTERN.test(body.streamSessionId) ||
           typeof body.prize !== "string" || body.prize.length > 80 ||
-          typeof body.keyword !== "string" || body.keyword.length < 1 || body.keyword.length > 24 ||
+          typeof body.keyword !== "string" || body.keyword.trim().length < 1 || body.keyword.length > 24 ||
           !["wheel", "case"].includes(String(body.animation)) ||
           ![5, 8, 10, 15].includes(Number(body.durationSeconds)) ||
           typeof body.noRepeat !== "boolean") {
@@ -463,7 +463,7 @@ export default {
         });
         if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
         const giveaway = await insertRow<{ id: string }>(env, "giveaway_sessions", {
-          stream_session_id: streams[0].id, prize: body.prize, keyword: body.keyword,
+          stream_session_id: streams[0].id, prize: body.prize.trim(), keyword: body.keyword.trim(),
           animation: body.animation, duration_seconds: Number(body.durationSeconds),
           no_repeat: body.noRepeat, status: "open",
         });
