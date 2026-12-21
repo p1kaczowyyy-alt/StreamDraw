@@ -174,7 +174,6 @@ function DashboardApp() {
           });
         }
 
-        setNotice("");
         const delay = Math.min(Math.max(result.pollingIntervalMillis ?? 5000, 1000), 30000);
         timer = setTimeout(poll, delay);
       } catch {
@@ -298,7 +297,7 @@ function DashboardApp() {
           <div className="breadcrumbs"><span>Workspace</span><span>/</span><strong>Panel losowania</strong></div>
           <div className="header-actions">
             <span className="demo-pill"><i /> {connectedStream ? "POŁĄCZONO" : "GOTOWY"}</span>
-            <button className="icon-button" aria-label="Pomoc" onClick={() => setNotice("Wklej link do publicznego live'a. Prawdziwe połączenie z YouTube będzie dostępne po integracji API.")}><CircleHelp size={17} /></button>
+            <button className="icon-button" aria-label="Pomoc" onClick={() => setNotice("Wklej link do trwającej transmisji YouTube z włączonym czatem. StreamDraw automatycznie pobierze wiadomości.")}><CircleHelp size={17} /></button>
             <div className="profile-chip"><span className="profile-avatar">P</span><span>Streamer</span><ChevronDown size={13} /></div>
           </div>
         </header>
@@ -379,11 +378,11 @@ function DashboardApp() {
 
             <section className="panel-card chat-panel" id="czat">
               <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Wiadomości z transmisji YouTube</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "OFFLINE"}</span></div>
-              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Brak aktywnej transmisji"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Połącz transmisję, aby wyświetlić szczegóły"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
+              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Brak aktywnej transmisji"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Połącz transmisję, aby wyświetlić szczegóły"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("Najpierw połącz transmisję YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages" ref={chatContainerRef}>
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
               </div>
-              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setNotice("Wklej ponownie link do transmisji, aby wznowić połączenie."); }}><Play size={13} /> Rozłącz</button></div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setChat([]); setNotice("Rozłączono transmisję. Możesz połączyć ją ponownie w dowolnym momencie."); }}><Play size={13} /> Rozłącz</button></div>
             </section>
           </div>
 
