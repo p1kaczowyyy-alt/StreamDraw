@@ -8,7 +8,7 @@ import {
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
 type ChatMessage = { name: string; message: string; time: string; color: string; id?: string };
-type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; status: "connected" };
+type ConnectedStream = { videoId: string; title: string; channelTitle: string; liveChatId: string; streamSessionId: string; status: "connected" };
 const API_BASE_URL = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL ?? "";
 
 const initialParticipants: Participant[] = [
@@ -38,8 +38,13 @@ const initialChat: ChatMessage[] = [
 const colorClass = (color: string) => `avatar-${color}`;
 
 function App() {
-  const [participants, setParticipants] = useState(initialParticipants);
-  const [chat, setChat] = useState(initialChat);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
+  const [giveawaySessionId, setGiveawaySessionId] = useState("");
+  const [drawing, setDrawing] = useState(false);
+  const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
+  const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string }> }>>([]);
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -56,6 +61,39 @@ function App() {
   const [showKeyword, setShowKeyword] = useState(true);
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
+  async function ensureSession() {
+    if (sessionToken) return sessionToken;
+    const response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
+    const data = await response.json() as { sessionToken?: string; message?: string };
+    if (!response.ok || !data.sessionToken) throw new Error(data.message ?? "Nie udało się utworzyć prywatnej sesji.");
+    localStorage.setItem("streamdraw_session", data.sessionToken);
+    setSessionToken(data.sessionToken);
+    return data.sessionToken;
+  }
+
+  async function authorizedFetch(path: string, body?: unknown, method = "POST") {
+    const response = await fetch(API_BASE_URL + path, {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const data = await response.json() as { message?: string; error?: string; [key: string]: unknown };
+    if (!response.ok) throw new Error(data.message ?? data.error ?? "Wystąpił błąd API.");
+    return data;
+  }
+
+  async function loadHistory() {
+    if (!sessionToken) return;
+    try {
+      const data = await authorizedFetch("/api/history", undefined, "GET") as { history?: typeof history };
+      setHistory(data.history ?? []);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie udało się pobrać historii.");
+    }
+  }
+
+  useEffect(() => { void loadHistory(); }, [sessionToken]);
+
   const filteredParticipants = useMemo(() => participants.filter((person) => {
     const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
     const matchesFilter = filter === "all" || (filter === "eligible" ? person.eligible : !person.eligible);
@@ -81,10 +119,17 @@ function App() {
         return;
       }
 
+      await ensureSession();
+      const saved = await authorizedFetch("/api/stream/connect", {
+        videoId: result.videoId, liveChatId: result.liveChatId,
+        title: result.title, channelTitle: result.channelTitle,
+      }) as { streamSessionId: string };
       setParticipants([]);
       setChat([]);
-      setConnectedStream(result);
-      setNotice("Połączono z transmisją. Pobieram wiadomości z publicznego czatu YouTube.");
+      setGiveawaySessionId("");
+      setWinner(null);
+      setConnectedStream({ ...result, streamSessionId: saved.streamSessionId });
+      setNotice("Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
     } catch {
       setNotice("Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
