@@ -215,13 +215,24 @@ function DashboardApp() {
     };
   }, [connectedStream, keyword]);
 
+  async function syncGiveawayEntries(activeId: string, source: Participant[] = participants) {
+    const entries = source.filter((person) => person.authorChannelId).map((person) => ({
+      channelId: person.authorChannelId,
+      displayName: person.name,
+      message: person.message,
+      eligible: person.eligible,
+    }));
+    for (let index = 0; index < entries.length; index += 200) {
+      await authorizedFetch("/api/giveaway/entries", {
+        giveawaySessionId: activeId,
+        entries: entries.slice(index, index + 200),
+      });
+    }
+  }
+
   useEffect(() => {
     if (!giveawaySessionId || !sessionToken || !participants.length) return;
-    const entries = participants.filter((person) => person.authorChannelId).map((person) => ({
-      channelId: person.authorChannelId, displayName: person.name,
-      message: person.message, eligible: person.eligible,
-    }));
-    if (entries.length) void authorizedFetch("/api/giveaway/entries", { giveawaySessionId, entries }).catch((error) => {
+    void syncGiveawayEntries(giveawaySessionId).catch((error) => {
       setNotice(error instanceof Error ? error.message : "Nie udało się zapisać uczestników.");
     });
   }, [participants, giveawaySessionId, sessionToken]);
@@ -240,11 +251,7 @@ function DashboardApp() {
         activeId = created.giveawaySessionId;
         setGiveawaySessionId(activeId);
       }
-      const entries = participants.filter((person) => person.authorChannelId).map((person) => ({
-        channelId: person.authorChannelId, displayName: person.name,
-        message: person.message, eligible: person.eligible,
-      }));
-      await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries });
+      await syncGiveawayEntries(activeId);
       const result = await authorizedFetch("/api/giveaway/draw", { giveawaySessionId: activeId }) as {
         winner: { display_name: string; draw_order: number };
       };
@@ -283,7 +290,7 @@ function DashboardApp() {
         <div className="workspace-label">WORKSPACE</div>
         <div className="workspace-card">
           <div className="workspace-avatar">P</div>
-          <div><strong>Panel streamera</strong><small>Tryb demonstracyjny</small></div>
+          <div><strong>Panel streamera</strong><small>Sesja prywatna</small></div>
           <ChevronDown size={14} />
         </div>
         <div className="sidebar-label">MENU GŁÓWNE</div>
@@ -294,7 +301,7 @@ function DashboardApp() {
           <a href="#historia" onClick={(event) => { event.preventDefault(); void loadHistory(); document.getElementById("historia")?.scrollIntoView({ behavior: "smooth" }); }}><History size={17} /> Historia losowań</a>
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane demonstracyjne</small></div></div>
+          <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane prywatne</small></div></div>
           <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
           <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
         </div>
@@ -304,7 +311,7 @@ function DashboardApp() {
         <header className="dashboard-header">
           <div className="breadcrumbs"><span>Workspace</span><span>/</span><strong>Panel losowania</strong></div>
           <div className="header-actions">
-            <span className="demo-pill"><i /> DEMO</span>
+            <span className="demo-pill"><i /> {connectedStream ? "POŁĄCZONO" : "GOTOWY"}</span>
             <button className="icon-button" aria-label="Pomoc" onClick={() => setNotice("Wklej link do publicznego live'a. Prawdziwe połączenie z YouTube będzie dostępne po integracji API.")}><CircleHelp size={17} /></button>
             <div className="profile-chip"><span className="profile-avatar">P</span><span>Streamer</span><ChevronDown size={13} /></div>
           </div>
@@ -320,7 +327,7 @@ function DashboardApp() {
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
-            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>{connectedStream ? "Transmisja zweryfikowana — czat oczekuje na integrację." : "Wklej link do publicznego live’a, aby sprawdzić transmisję."}</span></div>
+            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>{connectedStream ? "Transmisja zweryfikowana — czat oczekuje na integrację." : "Wklej link do trwającej transmisji z włączonym czatem."}</span></div>
             <input aria-label="Link do transmisji" type="url" value={streamUrl} onChange={(event) => setStreamUrl(event.target.value)} placeholder="https://youtube.com/watch?v=..." maxLength={2048} required />
             <button type="submit" className="connect-button" disabled={connecting}>{connecting ? "Sprawdzanie..." : "Sprawdź transmisję"} <ArrowUpRight size={15} /></button>
           </form>
@@ -351,7 +358,7 @@ function DashboardApp() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
               </div>
-              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Lista demonstracyjna"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
@@ -380,12 +387,12 @@ function DashboardApp() {
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
                 <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => { void navigator.clipboard.writeText(overlayUrl); setNotice("Skopiowano link nakładki OBS."); }}><Copy size={14} /> Kopiuj</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
-                <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
+                <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
 
             <section className="panel-card chat-panel" id="czat">
-              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Podgląd wiadomości z transmisji</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "LIVE DEMO"}</span></div>
+              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Wiadomości z transmisji YouTube</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "LIVE DEMO"}</span></div>
               <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Letni stream z widzami 🔥"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Przykładowa transmisja • DEMO"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages" ref={chatContainerRef}>
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
