@@ -233,8 +233,6 @@ export default {
     const url = new URL(request.url);
 
     // All browser-originated API writes must come from the configured app.
-    // Read-only OBS overlay requests intentionally remain usable without an
-    // Origin header because browser/OBS clients may omit it.
     if (url.pathname.startsWith("/api/") && request.method === "POST" &&
         (!origin || origin !== allowedOrigin)) {
       return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
