@@ -1,36 +1,55 @@
-# Supabase setup
+# Konfiguracja Supabase
 
-StreamDraw uses Supabase only from the Cloudflare Worker. The browser must never receive the service-role key.
+StreamDraw korzysta z Supabase wyłącznie po stronie Cloudflare Worker. Przeglądarka nigdy nie może otrzymać klucza `service_role`.
 
-## 1. Create the project
+## 1. Utwórz projekt
 
-Create a Supabase project named `StreamDraw` and choose a European region (Frankfurt is recommended). Keep the database password private.
+1. Otwórz [Supabase](https://supabase.com/dashboard) i utwórz projekt `StreamDraw`.
+2. Wybierz region europejski.
+3. Zachowaj hasło bazy danych w bezpiecznym miejscu.
 
-## 2. Run the database migration
+## 2. Uruchom obie migracje SQL
 
-1. Open the project dashboard and go to **SQL Editor**.
-2. Open `supabase/migrations/20261220000001_initial_history_schema.sql` in this repository.
-3. Copy the complete SQL file into a new SQL query and run it.
-4. Confirm that the six StreamDraw tables were created.
+W Supabase przejdź do **SQL Editor → New query**. W repozytorium otwórz kolejno:
 
-## 3. Configure the Cloudflare Worker
+1. [20261220000001_initial_history_schema.sql](../supabase/migrations/20261220000001_initial_history_schema.sql) — tworzy tabele sesji, transmisji, losowań, uczestników, zwycięzców i tokenów OBS oraz włącza RLS.
+2. [20261221000002_atomic_giveaway_draw.sql](../supabase/migrations/20261221000002_atomic_giveaway_draw.sql) — dodaje atomową funkcję losowania po stronie bazy danych.
 
-In Cloudflare, open the `streamdraw-api` Worker and add these values under **Settings → Variables and Secrets**:
+Dla każdego pliku skopiuj całą zawartość do osobnego zapytania i uruchom je w podanej kolejności. Upewnij się, że oba zapytania zakończyły się bez błędów.
 
-- `SUPABASE_URL` — the Project URL from Supabase → Project Settings → API.
-- `SUPABASE_SERVICE_ROLE_KEY` — the service-role secret from the same API settings page. Add it as a **Secret**, not a plain text variable.
+## 3. Skonfiguruj Cloudflare Worker
 
-Never paste the service-role key into GitHub, frontend variables, screenshots, or chat messages.
+W Cloudflare otwórz Workera o nazwie **streamdraw** (nie `streamdraw-api`).
 
-Save the settings and redeploy the Worker.
+W **Settings → Variables and Secrets** dodaj:
 
-## 4. Available endpoints
+- `SUPABASE_URL` — Project URL z Supabase → Project Settings → API.
+- `SUPABASE_SERVICE_ROLE_KEY` — klucz service-role z tego samego miejsca. Dodaj go jako **Secret**, nigdy jako zwykłą zmienną.
 
-- `POST /api/session` creates an anonymous streamer session and returns a one-time 256-bit session token.
-- `GET /api/history` returns the stream and giveaway history for the session. Send the token in the `Authorization: Bearer <token>` header.
+Nie wklejaj klucza service-role do GitHub, kodu frontendu, screenshotów ani czatu.
 
-Sessions expire after 90 days. The API stores only the SHA-256 hash of the token. The frontend integration and secure session persistence are a separate next step; do not put the token in a URL or commit it to source control.
+## 4. YouTube i domena
 
-## Security
+Dodaj także sekret `YOUTUBE_API_KEY` zgodnie z instrukcją [YouTube API setup](YOUTUBE_API_SETUP.md).
 
-All database requests use the Worker-side service-role key. RLS remains enabled and the browser has no direct table access. CORS is not authentication; public deployment still needs rate limiting and abuse protection.
+Ustaw `ALLOWED_ORIGIN` na dokładny adres wdrożonej strony, bez końcowego ukośnika, np. `https://twoja-strona.pages.dev`. Wartość dla lokalnego developmentu to `http://localhost:5173`.
+
+Po zmianie sekretów lub zmiennych wykonaj redeploy Workera. Repozytorium ma workflow wdrażający API z GitHub Actions.
+
+## 5. Co działa po konfiguracji
+
+- `POST /api/session` — tworzy anonimową sesję streamera; zwraca token prywatny.
+- `POST /api/stream/connect` — zapisuje połączenie z transmisją.
+- `POST /api/giveaway/create` — tworzy losowanie.
+- `POST /api/giveaway/entries` — synchronizuje uczestników.
+- `POST /api/giveaway/draw` — losuje zwycięzcę atomowo w bazie.
+- `GET /api/history` — zwraca historię należącą do bieżącej sesji.
+- `POST /api/overlay/create` i `GET /api/overlay` — tworzą i odczytują ograniczony token nakładki OBS.
+
+Token sesji jest przechowywany po stronie przeglądarki i wysyłany do API w nagłówku Authorization. Baza przechowuje wyłącznie jego skrót SHA-256. Sesja wygasa po 90 dniach.
+
+## Bezpieczeństwo przed publicznym uruchomieniem
+
+RLS jest włączone, a role przeglądarkowe nie otrzymują dostępu do tabel. Wszystkie zapytania do bazy wykonuje Worker z kluczem service-role.
+
+**Nie udostępniaj publicznie aplikacji bez limitów żądań i ochrony przed nadużyciami.** CORS nie jest uwierzytelnianiem i nie blokuje klientów spoza przeglądarki. Przed startem trzeba skonfigurować limity dla endpointów sesji i YouTube oraz przetestować izolację danych pomiędzy sesjami.
