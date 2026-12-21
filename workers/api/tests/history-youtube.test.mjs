@@ -223,3 +223,32 @@ test("YouTube chat reports malformed successful upstream JSON safely", async (t)
   assert.equal(response.status, 502);
   assert.equal((await response.json()).error, "YOUTUBE_INVALID_RESPONSE");
 });
+
+
+test("YouTube resolve reports a missing video without creating a stream", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.hostname === "www.googleapis.com") return Response.json({ items: [] });
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/resolve", {
+    method: "POST", body: { url: "https://www.youtube.com/watch?v=abcdefghijk" },
+  }), env);
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, "VIDEO_NOT_FOUND");
+});
+
+test("YouTube resolve refuses a stream without an active live chat", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.hostname === "www.googleapis.com") {
+      return Response.json({ items: [{ snippet: { title: "Test", channelTitle: "Kanał" }, liveStreamingDetails: {} }] });
+    }
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/resolve", {
+    method: "POST", body: { url: "https://www.youtube.com/watch?v=abcdefghijk" },
+  }), env);
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).error, "LIVE_CHAT_UNAVAILABLE");
+});
