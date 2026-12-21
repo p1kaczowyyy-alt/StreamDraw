@@ -1,7 +1,7 @@
 import { escapeCsvCell } from "./csv.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
+  Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, LogOut,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Search, ShieldCheck, Sparkles, Trophy, X,
   Users, WandSparkles, Youtube, MonitorPlay, Copy
@@ -351,6 +351,32 @@ function DashboardApp() {
     const matchesFilter = filter === "all" || (filter === "eligible" ? person.eligible : !person.eligible);
     return matchesQuery && matchesFilter;
   }), [participants, query, filter]);
+
+  async function endPrivateSession() {
+    if (!sessionToken || disconnecting) return;
+    if (!window.confirm("Zakończyć tę prywatną sesję na tym urządzeniu? Historia losowań pozostanie zapisana, ale aktywna transmisja zostanie rozłączona.")) return;
+    setDisconnecting(true);
+    try {
+      await authorizedFetch("/api/session/revoke", {});
+      localStorage.removeItem("streamdraw_session");
+      setSessionToken("");
+      setConnectedStream(null);
+      setGiveawaySessionId("");
+      setParticipants([]);
+      setChat([]);
+      setWinner(null);
+      setCurrentWinners([]);
+      setOverlayUrl("");
+      setHistory([]);
+      setHistoryDetails({});
+      setHistoryLoaded(false);
+      setNotice("Sesja została zakończona. Historia losowań pozostała zapisana na serwerze.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie udało się zakończyć sesji.");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
 
   async function handleConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -811,6 +837,7 @@ function DashboardApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane prywatne</small></div></div>
+          <button className="sidebar-logout" type="button" onClick={() => void endPrivateSession()} disabled={!sessionToken || disconnecting}><LogOut size={14} /> {disconnecting ? "Kończenie sesji..." : "Zakończ sesję"}</button>
           <a className="sidebar-github" href="https://github.com/p1kaczowyyy-alt/StreamDraw" target="_blank" rel="noreferrer">Otwórz GitHub <ArrowUpRight size={14} /></a>
           <div className="sidebar-version">STREAMDRAW <span>v0.1.0</span></div>
         </div>
