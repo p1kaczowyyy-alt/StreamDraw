@@ -321,13 +321,13 @@ function DashboardApp() {
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
-            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>{connectedStream ? "Transmisja zweryfikowana — czat oczekuje na integrację." : "Wklej link do trwającej transmisji z włączonym czatem."}</span></div>
+            <div className="connect-copy"><strong>Transmisja YouTube</strong><span>{connectedStream ? "Transmisja zweryfikowana — odbieranie wiadomości z czatu." : "Wklej link do trwającej transmisji z włączonym czatem."}</span></div>
             <input aria-label="Link do transmisji" type="url" value={streamUrl} onChange={(event) => setStreamUrl(event.target.value)} placeholder="https://youtube.com/watch?v=..." maxLength={2048} required />
             <button type="submit" className="connect-button" disabled={connecting}>{connecting ? "Sprawdzanie..." : "Sprawdź transmisję"} <ArrowUpRight size={15} /></button>
           </form>
 
           <div className="stats-row">
-            <div className="stat-card"><div className="stat-icon purple"><Users size={17} /></div><div><span>UCZESTNICY</span><strong>{eligibleCount}</strong><small>spełnia warunki</small></div><div className="stat-trend"><Activity size={14} /> DEMO</div></div>
+            <div className="stat-card"><div className="stat-icon purple"><Users size={17} /></div><div><span>UCZESTNICY</span><strong>{eligibleCount}</strong><small>spełnia warunki</small></div><div className="stat-trend"><Activity size={14} /> LIVE</div></div>
             <div className="stat-card"><div className="stat-icon blue"><MessageCircle size={17} /></div><div><span>WIADOMOŚCI</span><strong>{chat.length}</strong><small>odebrane na czacie</small></div></div>
             <div className="stat-card"><div className="stat-icon gold"><Trophy size={17} /></div><div><span>ZWYCIĘZCY</span><strong>{winnerCount}</strong><small>zapisani w historii</small></div></div>
             <div className="stat-card"><div className="stat-icon green"><Clock3 size={17} /></div><div><span>LOSOWANIA</span><strong>{history.reduce((total, stream) => total + stream.giveaways.length, 0)}</strong><small>zapisane w historii</small></div></div>
@@ -363,8 +363,8 @@ function DashboardApp() {
               </div>
               <div className="form-section">
                 <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
-                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
-                <small className="field-hint">Widzowie wpisują to słowo na czacie, aby dołączyć.</small>
+                <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} disabled={Boolean(giveawaySessionId)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
+                <small className="field-hint">{giveawaySessionId ? "Słowo kluczowe jest zablokowane podczas aktywnego losowania." : "Widzowie wpisują to słowo na czacie, aby dołączyć."}</small>
               </div>
               <div className="form-section">
                 <label>Animacja losowania</label>
@@ -386,8 +386,8 @@ function DashboardApp() {
             </section>
 
             <section className="panel-card chat-panel" id="czat">
-              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Wiadomości z transmisji YouTube</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "LIVE DEMO"}</span></div>
-              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Letni stream z widzami 🔥"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Przykładowa transmisja • DEMO"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
+              <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Wiadomości z transmisji YouTube</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "OFFLINE"}</span></div>
+              <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Brak aktywnej transmisji"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Połącz transmisję, aby wyświetlić szczegóły"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("To przykładowa transmisja — najpierw sprawdź link YouTube.")}><ArrowUpRight size={15} /></button></div>
               <div className="chat-messages" ref={chatContainerRef}>
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
               </div>
