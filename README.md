@@ -96,4 +96,4 @@ Jeśli zmienne nie są ustawione, wdrożenie API nadal się wykona, ale krok smo
 
 ## Odzyskiwanie prywatnej sesji
 
-W panelu użyj **Kopiuj klucz odzyskiwania**, aby zapisać klucz sesji w bezpiecznym miejscu. Na innym urządzeniu wybierz **Przywróć sesję** i wklej klucz. StreamDraw sprawdzi go na serwerze i załaduje historię losowań. Klucz traktuj jak hasło — każda osoba, która go posiada, może uzyskać dostęp do tej sesji. Zakończenie sesji bezpowrotnie unieważnia klucz. Po przywróceniu trzeba ponownie połączyć transmisję YouTube.
+W panelu użyj **Kopiuj klucz odzyskiwania**, aby zapisać klucz sesji w bezpiecznym miejscu. Na innym urządzeniu wybierz **Przywróć sesję** i wklej klucz. StreamDraw sprawdzi go na serwerze i załaduje historię losowań. Jeśli ostatnia transmisja nadal jest oznaczona jako aktywna, panel automatycznie odtworzy jej połączenie, uczestników oraz ustawienia i zwycięzców bieżącego losowania. Jeśli transmisja została zakończona albo czat YouTube nie jest już dostępny, trzeba połączyć nową transmisję ręcznie. Klucz traktuj jak hasło — każda osoba, która go posiada, może uzyskać dostęp do tej sesji. Zakończenie sesji bezpowrotnie unieważnia klucz.
