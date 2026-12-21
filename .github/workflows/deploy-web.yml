@@ -35,16 +35,15 @@ jobs:
         run: pnpm --filter @streamdraw/web build
         env:
           VITE_API_BASE_URL: https://streamdraw.p1kaczowyyy.workers.dev
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
       - name: Create Cloudflare Pages project if needed
-        uses: cloudflare/wrangler-action@v3
-        continue-on-error: true
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages project create streamdraw-p1kaczowyyy --production-branch=main
+        run: wrangler pages project create streamdraw-p1kaczowyyy --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Deploy frontend to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/web/dist --project-name=streamdraw-p1kaczowyyy --branch=main
+        run: wrangler pages deploy apps/web/dist --project-name=streamdraw-p1kaczowyyy --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
