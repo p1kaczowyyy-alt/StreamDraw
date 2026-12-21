@@ -316,6 +316,107 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/giveaway/draw" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) {
+        return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      }
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+        return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze historii StreamDraw." }, 503, origin, allowedOrigin);
+      }
+
+      const authorization = request.headers.get("Authorization") ?? "";
+      const match = /^Bearer ([a-f0-9]{64})$/.exec(authorization);
+      if (!match) {
+        return json({ error: "UNAUTHORIZED", message: "Brak lub nieprawidłowy token sesji." }, 401, origin, allowedOrigin);
+      }
+
+      const contentType = request.headers.get("Content-Type") ?? "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
+      }
+
+      let body: { giveawaySessionId?: unknown };
+      try {
+        body = await request.json() as { giveawaySessionId?: unknown };
+      } catch {
+        return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin);
+      }
+
+      if (typeof body.giveawaySessionId !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.giveawaySessionId)) {
+        return json({ error: "INVALID_REQUEST", message: "Wymagany jest prawidłowy identyfikator losowania." }, 400, origin, allowedOrigin);
+      }
+
+      try {
+        const tokenHash = await hashSecret(match[1]);
+        const sessions = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id",
+          token_hash: `eq.${tokenHash}`,
+          expires_at: `gt.${new Date().toISOString()}`,
+          revoked_at: "is.null",
+          limit: "1",
+        });
+        if (!sessions[0]) {
+          return json({ error: "SESSION_EXPIRED", message: "Sesja wygasła lub została unieważniona." }, 401, origin, allowedOrigin);
+        }
+
+        const giveaways = await selectRows<{ id: string; stream_session_id: string }>(env, "giveaway_sessions", {
+          select: "id,stream_session_id",
+          id: `eq.${body.giveawaySessionId}`,
+          limit: "1",
+        });
+        if (!giveaways[0]) {
+          return json({ error: "GIVEAWAY_NOT_FOUND", message: "Nie znaleziono tego losowania." }, 404, origin, allowedOrigin);
+        }
+
+        const ownedStreams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id",
+          id: `eq.${giveaways[0].stream_session_id}`,
+          streamer_session_id: `eq.${sessions[0].id}`,
+          limit: "1",
+        });
+        if (!ownedStreams[0]) {
+          return json({ error: "FORBIDDEN", message: "To losowanie nie należy do tej sesji." }, 403, origin, allowedOrigin);
+        }
+
+        const { url: supabaseUrl, key } = {
+          url: env.SUPABASE_URL.replace(/\/$/, ""),
+          key: env.SUPABASE_SERVICE_ROLE_KEY,
+        };
+        const drawResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/draw_giveaway_winner`, {
+          method: "POST",
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ p_giveaway_session_id: body.giveawaySessionId }),
+        });
+
+        if (!drawResponse.ok) {
+          const errorPayload = await drawResponse.json().catch(() => ({})) as { message?: string; details?: string };
+          const detail = `${errorPayload.message ?? ""} ${errorPayload.details ?? ""}`;
+          if (detail.includes("NO_ELIGIBLE_ENTRIES")) {
+            return json({ error: "NO_ELIGIBLE_ENTRIES", message: "Nie ma już dostępnych zakwalifikowanych uczestników." }, 409, origin, allowedOrigin);
+          }
+          if (detail.includes("GIVEAWAY_NOT_OPEN")) {
+            return json({ error: "GIVEAWAY_NOT_OPEN", message: "To losowanie nie jest otwarte." }, 409, origin, allowedOrigin);
+          }
+          return json({ error: "DRAW_FAILED", message: "Nie udało się bezpiecznie wylosować zwycięzcy." }, 502, origin, allowedOrigin);
+        }
+
+        const winners = await drawResponse.json() as Array<{ winner_id: string; display_name: string; draw_order: number; drawn_at: string }>;
+        const winner = winners[0];
+        if (!winner) {
+          return json({ error: "DRAW_FAILED", message: "Serwer nie zwrócił wyniku losowania." }, 502, origin, allowedOrigin);
+        }
+        return json({ winner }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "DRAW_FAILED", message: "Wystąpił błąd podczas losowania. Spróbuj ponownie." }, 502, origin, allowedOrigin);
+      }
+    }
+
     if (url.pathname === "/api/history" && request.method === "GET") {
       if (!origin || origin !== allowedOrigin) {
         return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
