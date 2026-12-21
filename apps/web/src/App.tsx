@@ -34,7 +34,7 @@ function DashboardApp() {
   const [drawing, setDrawing] = useState(false);
   const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
   const [currentWinners, setCurrentWinners] = useState<Array<{ display_name: string; draw_order: number }>>([]);
-  const [history, setHistory] = useState<Array<{ id: string; youtube_video_id?: string; youtube_live_chat_id?: string; video_title: string; channel_title: string; connected_at?: string; disconnected_at?: string | null; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; youtube_video_id?: string; youtube_live_chat_id?: string; video_title: string; channel_title: string; connected_at?: string; disconnected_at?: string | null; giveaways: Array<{ id: string; prize: string; keyword?: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState("");
