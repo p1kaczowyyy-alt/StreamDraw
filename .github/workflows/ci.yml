@@ -30,5 +30,7 @@ jobs:
         run: pnpm --filter @streamdraw/api test
       - name: CSV export unit tests
         run: node --experimental-strip-types --test apps/web/tests/*.test.mjs
+      - name: Production smoke-check unit tests
+        run: node --test scripts/*.test.mjs
       - name: Build frontend
         run: pnpm --filter @streamdraw/web build
