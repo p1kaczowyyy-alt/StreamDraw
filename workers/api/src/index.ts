@@ -270,6 +270,15 @@ export default {
       if (typeof body.liveChatId !== "string" || (body.pageToken !== undefined && body.pageToken !== null && typeof body.pageToken !== "string")) {
         return json({ error: "INVALID_REQUEST", message: "Wymagany jest liveChatId oraz opcjonalny pageToken." }, 400, origin, allowedOrigin);
       }
+      try {
+        const ownerId = await getActiveStreamerSessionId(request, env);
+        if (!ownerId) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+        const ownedStreams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id", streamer_session_id: `eq.${ownerId}`,
+          youtube_live_chat_id: `eq.${body.liveChatId}`, limit: "1",
+        });
+        if (!ownedStreams[0]) return json({ error: "FORBIDDEN", message: "Ten czat nie należy do tej sesji." }, 403, origin, allowedOrigin);
+      } catch { return json({ error: "SESSION_CHECK_FAILED" }, 502, origin, allowedOrigin); }
       const result = await fetchLiveChatMessages(body.liveChatId, body.pageToken ?? null, env.YOUTUBE_API_KEY);
       return json(result.body, result.status, origin, allowedOrigin);
     }
