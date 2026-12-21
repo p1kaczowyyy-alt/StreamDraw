@@ -1,46 +1,47 @@
 # Historia i sesje bez konta
 
-## Co jest już przygotowane
+## Aktualna implementacja
 
-Migracja `supabase/migrations/20261220000001_initial_history_schema.sql` tworzy tabele dla:
-- anonimowych sesji streamera,
-- połączeń z transmisjami YouTube,
-- konfiguracji losowań,
-- uczestników i zwycięzców,
-- osobnych tokenów tylko do odczytu dla overlayu OBS.
+StreamDraw pozwala streamerowi korzystać z panelu bez zakładania konta. Backend Cloudflare Worker tworzy prywatną sesję i przypisuje do niej transmisje, losowania oraz historię zwycięzców.
 
-Tabele mają włączone RLS i nie mają polityk dla klienta. Role `anon` i `authenticated` nie dostają bezpośredniego dostępu. Docelowo wszystkie operacje przeprowadza Cloudflare Worker przy użyciu sekretu Supabase service-role.
+Migracje:
+- `supabase/migrations/20261220000001_initial_history_schema.sql` — tabele sesji, transmisji, losowań, uczestników, zwycięzców i tokenów OBS; włącza RLS.
+- `supabase/migrations/20261221000002_atomic_giveaway_draw.sql` — atomowa funkcja wyboru zwycięzcy.
 
-## Model dostępu bez logowania
+## Model dostępu
 
 1. Backend generuje losowy sekret sesji o wysokiej entropii.
 2. Do bazy trafia wyłącznie SHA-256 sekretu, nigdy jego jawna wartość.
-3. Przeglądarka otrzymuje sekret tylko raz i używa go do autoryzacji żądań.
+3. Frontend przechowuje token sesji w localStorage i wysyła go w nagłówku `Authorization: Bearer`.
 4. Backend sprawdza sekret, termin ważności i ewentualne unieważnienie przy każdej operacji.
-5. Publiczny identyfikator sesji nie daje dostępu do historii ani możliwości edycji.
-6. Overlay OBS otrzyma oddzielny token z uprawnieniami tylko do odczytu i tylko dla jednego losowania.
+5. Każdy endpoint sprawdza własność transmisji lub losowania po stronie serwera.
+6. Token sesji wygasa po 90 dniach.
+7. Overlay OBS otrzymuje osobny token tylko do odczytu, przypisany do jednego losowania; w bazie przechowywany jest jego hash, a token wygasa po 180 dniach.
 
-Nie wolno umieszczać sekretów w URL-ach, logach, analityce, repozytorium ani zmiennych `VITE_*`.
+Nie wolno umieszczać sekretów w URL-ach, logach, analityce, repozytorium ani zmiennych `VITE_*`. Token sesji w localStorage jest dostępny dla JavaScript strony, dlatego ochrona przed XSS pozostaje istotna.
 
-## Ważne ograniczenie przeglądarki
+## Co działa
 
-Docelowo najlepszym rozwiązaniem będzie ciasteczko `HttpOnly; Secure; SameSite` na wspólnej domenie aplikacji i API. Obecny układ Cloudflare Pages + osobny Worker wymaga najpierw ustalenia domeny i routingu. Nie zapisujemy sekretu w `localStorage`. Jeśli tymczasowo użyjemy `sessionStorage`, będzie on dostępny dla JavaScript na stronie, więc wymaga ochrony przed XSS i nie zapewni odzyskania sesji po zamknięciu karty.
+- [x] Tworzenie anonimowej sesji.
+- [x] Autoryzacja żądań tokenem sesji.
+- [x] Zapisywanie połączeń z transmisjami.
+- [x] Tworzenie losowań i synchronizacja uczestników.
+- [x] Atomowe losowanie po stronie bazy danych.
+- [x] Opcja niewylosowywania tej samej osoby ponownie.
+- [x] Blokada listy uczestników po pierwszym losowaniu.
+- [x] Widok historii transmisji, losowań i zwycięzców.
+- [x] Token nakładki OBS ograniczony do jednego losowania.
 
 ## Konfiguracja bazy
 
-1. Utwórz projekt Supabase.
-2. Otwórz SQL Editor w panelu Supabase.
-3. Wykonaj zawartość migracji z repozytorium.
-4. Nie wklejaj klucza service-role do repozytorium ani do rozmowy.
-5. Później dodamy go w Cloudflare jako sekret Worker `SUPABASE_SERVICE_ROLE_KEY`, razem z `SUPABASE_URL`.
+W Supabase SQL Editor wykonaj obie migracje w kolejności podanej powyżej. Szczegóły znajdują się w [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
-Samo wykonanie migracji nie uruchamia jeszcze historii w aplikacji. Endpointy sesji i zapisu historii będą dodane w kolejnym etapie, a do ich działania potrzebna będzie konfiguracja Supabase.
+Klucz `SUPABASE_SERVICE_ROLE_KEY` dodaj wyłącznie jako sekret Cloudflare Worker. Nie umieszczaj go w repozytorium, frontendzie ani w rozmowie.
 
-## Status
+## Pozostałe wymagania przed publicznym startem
 
-- [x] Schemat tabel i indeksów.
-- [x] RLS włączone i brak dostępu z przeglądarki.
-- [ ] Endpoint tworzenia i autoryzacji sesji.
-- [ ] Zapisywanie połączeń, uczestników i losowań.
-- [ ] Widok historii w panelu.
-- [ ] Testy izolacji danych między sesjami.
+- [ ] Testy integracyjne na prawdziwym YouTube Live.
+- [ ] Test izolacji danych pomiędzy niezależnymi sesjami.
+- [ ] Rate limiting i ochrona przed nadużyciami.
+- [ ] Monitoring błędów i zużycia YouTube API.
+- [ ] Ocena przechowywania tokenu sesji oraz polityki XSS/CSP.
