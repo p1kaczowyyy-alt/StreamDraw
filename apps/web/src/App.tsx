@@ -38,6 +38,8 @@ function DashboardApp() {
   const [showKeyword, setShowKeyword] = useState(true);
   const [overlayUrl, setOverlayUrl] = useState("");
   const [creatingOverlay, setCreatingOverlay] = useState(false);
+  const [revokingOverlay, setRevokingOverlay] = useState(false);
+  const [copyingOverlay, setCopyingOverlay] = useState(false);
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
@@ -156,6 +158,7 @@ function DashboardApp() {
           });
 
           setParticipants((previous) => {
+            if (winner) return previous;
             const byChannel = new Map(previous.map((person) => [person.authorChannelId, person]));
             for (const [index, item] of incoming.entries()) {
               if (!item.authorChannelId) continue;
@@ -189,7 +192,7 @@ function DashboardApp() {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [connectedStream, keyword]);
+  }, [connectedStream, keyword, winner]);
 
   async function syncGiveawayEntries(activeId: string, source: Participant[] = participants) {
     const entries = source.filter((person) => person.authorChannelId).map((person) => ({
@@ -255,14 +258,26 @@ function DashboardApp() {
   }
 
   async function revokeOverlayLink() {
-    if (!giveawaySessionId || !overlayUrl) return;
+    if (!giveawaySessionId || !overlayUrl || revokingOverlay) return;
+    setRevokingOverlay(true);
     try {
       await authorizedFetch("/api/overlay/revoke", { giveawaySessionId });
       setOverlayUrl("");
       setNotice("Link OBS został unieważniony. Stary adres nie będzie już działał.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się unieważnić linku OBS.");
-    }
+    } finally { setRevokingOverlay(false); }
+  }
+
+  async function copyOverlayLink() {
+    if (!overlayUrl || copyingOverlay) return;
+    setCopyingOverlay(true);
+    try {
+      await navigator.clipboard.writeText(overlayUrl);
+      setNotice("Skopiowano link nakładki OBS.");
+    } catch {
+      setNotice("Nie udało się skopiować linku. Zaznacz i skopiuj adres ręcznie.");
+    } finally { setCopyingOverlay(false); }
   }
 
   async function clearParticipants() {
@@ -385,7 +400,7 @@ function DashboardApp() {
               {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => { void navigator.clipboard.writeText(overlayUrl); setNotice("Skopiowano link nakładki OBS."); }}><Copy size={14} /> Kopiuj</button><button type="button" onClick={() => void revokeOverlayLink()}>Unieważnij</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
