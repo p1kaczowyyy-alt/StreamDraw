@@ -610,6 +610,43 @@ export default {
       } catch { return json({ error: "OVERLAY_CREATE_FAILED", message: "Nie udało się utworzyć linku OBS." }, 502, origin, allowedOrigin); }
     }
 
+    if (url.pathname === "/api/overlay/revoke" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      let body: { giveawaySessionId?: unknown };
+      try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
+      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.giveawaySessionId)) {
+        return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      }
+      try {
+        const owners = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
+          expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
+        });
+        if (!owners[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const giveaways = await selectRows<{ stream_session_id: string }>(env, "giveaway_sessions", {
+          select: "stream_session_id", id: `eq.${body.giveawaySessionId}`, limit: "1",
+        });
+        if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        const streams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id", id: `eq.${giveaways[0].stream_session_id}`,
+          streamer_session_id: `eq.${owners[0].id}`, limit: "1",
+        });
+        if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
+        const base = env.SUPABASE_URL.replace(/\/$/, "");
+        const key = env.SUPABASE_SERVICE_ROLE_KEY;
+        const revokeResponse = await fetch(`${base}/rest/v1/overlay_tokens?giveaway_session_id=eq.${encodeURIComponent(body.giveawaySessionId)}&revoked_at=is.null`, {
+          method: "PATCH",
+          headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ revoked_at: new Date().toISOString() }),
+        });
+        if (!revokeResponse.ok) return json({ error: "OVERLAY_REVOKE_FAILED" }, 502, origin, allowedOrigin);
+        return json({ revoked: true }, 200, origin, allowedOrigin);
+      } catch { return json({ error: "OVERLAY_REVOKE_FAILED" }, 502, origin, allowedOrigin); }
+    }
+
     if (url.pathname === "/api/overlay" && request.method === "GET") {
       const token = url.searchParams.get("token") ?? "";
       if (!/^[a-f0-9]{64}$/.test(token)) return json({ error: "INVALID_OVERLAY_TOKEN" }, 401, origin, allowedOrigin);
