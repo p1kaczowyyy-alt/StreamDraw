@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @streamdraw/web dev",
     "build": "pnpm --filter @streamdraw/api typecheck && pnpm --filter @streamdraw/web build",
-    "typecheck": "pnpm --filter @streamdraw/api typecheck && pnpm --filter @streamdraw/web typecheck"
+    "typecheck": "pnpm --filter @streamdraw/api typecheck && pnpm --filter @streamdraw/web typecheck",
+    "smoke:production": "node scripts/smoke-production.mjs"
   }
 }
