@@ -388,10 +388,10 @@ function DashboardApp() {
       }
       if (response.status === 401) throw new Error("Ten klucz jest nieprawidłowy, wygasł lub został unieważniony.");
       if (!response.ok) throw new Error("Nie udało się zweryfikować klucza. Spróbuj ponownie później.");
-      const data = await response.json() as { streams?: unknown[] };
+      const data = await response.json() as { history?: typeof history };
       localStorage.setItem("streamdraw_session", token);
       setSessionToken(token);
-      setHistory(Array.isArray(data.streams) ? data.streams as typeof history : []);
+      setHistory(Array.isArray(data.history) ? data.history : []);
       setHistoryDetails({});
       setHistoryLoaded(true);
       setConnectedStream(null);
