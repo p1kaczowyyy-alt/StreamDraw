@@ -13,6 +13,7 @@ Bezpieczeństwo StreamDraw jest wymaganiem projektowym od pierwszego etapu.
 7. Losowanie zwycięzcy odbywa się po stronie backendu z użyciem kryptograficznie bezpiecznego generatora losowego.
 8. Nie logujemy kluczy API, tokenów, sekretów odzyskiwania ani pełnych danych autoryzacyjnych.
 9. Każdy publiczny endpoint musi mieć limity, walidację danych wejściowych i kontrolę nadużyć.
+10. Eksporty CSV muszą neutralizować wartości zaczynające się od znaków interpretowanych przez arkusze kalkulacyjne jako formuły.
 
 ## Sekrety
 
