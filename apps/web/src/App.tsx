@@ -133,14 +133,6 @@ function DashboardApp() {
           message?: string;
         };
 
-        if (result.error) {
-          if (!stopped) {
-            setNotice(result.message ?? "Nie udało się odczytać czatu YouTube.");
-            setChatPolling(false);
-          }
-          return;
-        }
-
         if (stopped) return;
         pageToken = result.nextPageToken ?? pageToken;
         const incoming = result.messages ?? [];
