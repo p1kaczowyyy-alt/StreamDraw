@@ -435,3 +435,35 @@ test("YouTube chat distinguishes an expired page token from an ended live chat",
   assert.equal(payload.error, "INVALID_PAGE_TOKEN");
   assert.match(payload.message, /token stronicowania/i);
 });
+
+
+test("YouTube chat distinguishes disabled live chats and quota exhaustion from generic 403 errors", async (t) => {
+  const cases = [
+    {
+      label: "disabled live chat",
+      upstream: { error: { code: 403, errors: [{ reason: "liveChatDisabled", message: "Live chat is disabled." }] } },
+      status: 410,
+      error: "LIVE_CHAT_ENDED",
+    },
+    {
+      label: "quota exhausted",
+      upstream: { error: { code: 403, errors: [{ reason: "quotaExceeded", message: "Quota exceeded." }] } },
+      status: 429,
+      error: "YOUTUBE_QUOTA_EXCEEDED",
+    },
+  ];
+
+  for (const item of cases) {
+    mockSessionFetch(t, async (url) => {
+      if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+      if (url.hostname === "www.googleapis.com") return Response.json(item.upstream, { status: 403 });
+      throw new Error("Unexpected request: " + url.href);
+    });
+
+    const response = await worker.fetch(request("/api/youtube/chat", {
+      method: "POST", body: { liveChatId: "chat_id_123" },
+    }), env);
+    assert.equal(response.status, item.status, item.label);
+    assert.equal((await response.json()).error, item.error, item.label);
+  }
+});
