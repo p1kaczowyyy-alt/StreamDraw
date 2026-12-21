@@ -410,3 +410,28 @@ test("history rejects requests without the configured frontend origin", async (t
   assert.equal((await response.json()).error, "ORIGIN_NOT_ALLOWED");
   assert.equal(calls, 0);
 });
+
+
+test("YouTube chat distinguishes an expired page token from an ended live chat", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.hostname === "www.googleapis.com") {
+      return Response.json({
+        error: {
+          code: 400,
+          message: "The page token is invalid.",
+          errors: [{ reason: "pageTokenInvalid", message: "The page token is invalid." }],
+        },
+      }, { status: 400 });
+    }
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/chat", {
+    method: "POST", body: { liveChatId: "chat_id_123", pageToken: "expired-token" },
+  }), env);
+  assert.equal(response.status, 400);
+  const payload = await response.json();
+  assert.equal(payload.error, "INVALID_PAGE_TOKEN");
+  assert.match(payload.message, /token stronicowania/i);
+});
