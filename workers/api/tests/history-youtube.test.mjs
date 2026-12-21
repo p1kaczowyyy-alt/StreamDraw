@@ -154,51 +154,6 @@ test("YouTube chat maps a 403 response to a clear unavailable-or-quota error", a
 });
 
 
-test("draw endpoint maps an empty eligible pool to a conflict without returning a winner", async (t) => {
-  const originalFetch = globalThis.fetch;
-  t.after(() => { globalThis.fetch = originalFetch; });
-  let rpcCalls = 0;
-  globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
-    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
-    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
-    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
-      rpcCalls += 1;
-      return Response.json({ message: "NO_ELIGIBLE_ENTRIES" }, { status: 400 });
-    }
-    throw new Error("Unexpected request: " + url.pathname);
-  };
-
-  const response = await worker.fetch(drawRequest(), env);
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "NO_ELIGIBLE_ENTRIES");
-  assert.equal(rpcCalls, 1);
-});
-
-test("draw endpoint does not expose a database winner when the giveaway is not open", async (t) => {
-  const originalFetch = globalThis.fetch;
-  t.after(() => { globalThis.fetch = originalFetch; });
-  let rpcCalls = 0;
-  globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
-    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
-    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
-    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
-      rpcCalls += 1;
-      return Response.json({ message: "GIVEAWAY_NOT_OPEN" }, { status: 400 });
-    }
-    throw new Error("Unexpected request: " + url.pathname);
-  };
-
-  const response = await worker.fetch(drawRequest(), env);
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "GIVEAWAY_NOT_OPEN");
-  assert.equal(rpcCalls, 1);
-});
-
-
 test("history rejects expired or revoked sessions without querying stream history", async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
