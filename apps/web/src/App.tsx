@@ -68,27 +68,54 @@ function DashboardApp() {
   }
 
   async function authorizedFetch(path: string, body?: unknown, method = "POST") {
-    let response: Response;
-    try {
-      response = await fetch(API_BASE_URL + path, {
-        method,
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sessionToken || localStorage.getItem("streamdraw_session") || "") },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch {
-      throw new Error("Nie można połączyć się z serwerem StreamDraw. Sprawdź internet i spróbuj ponownie.");
-    }
+    const send = async (token: string) => {
+      try {
+        return await fetch(API_BASE_URL + path, {
+          method,
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+      } catch {
+        throw new Error("Nie można połączyć się z serwerem StreamDraw. Sprawdź internet i spróbuj ponownie.");
+      }
+    };
+
+    let token = sessionToken || localStorage.getItem("streamdraw_session") || "";
+    if (!token) token = await ensureSession();
+    let response = await send(token);
     let data: { message?: string; error?: string; [key: string]: unknown };
     try { data = await response.json() as typeof data; }
     catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
+
+    if (!response.ok && (response.status === 401 || data.error === "UNAUTHORIZED" || data.error === "SESSION_EXPIRED")) {
+      localStorage.removeItem("streamdraw_session");
+      setSessionToken("");
+      // A stale token is replaced once; never retry a request indefinitely.
+      token = await (async () => {
+        let sessionResponse: Response;
+        try { sessionResponse = await fetch(API_BASE_URL + "/api/session", { method: "POST" }); }
+        catch { throw new Error("Nie można odnowić sesji StreamDraw. Sprawdź internet i spróbuj ponownie."); }
+        const sessionData = await sessionResponse.json() as { sessionToken?: string; message?: string };
+        if (!sessionResponse.ok || !sessionData.sessionToken) {
+          throw new Error(sessionData.message ?? "Nie udało się utworzyć nowej sesji.");
+        }
+        localStorage.setItem("streamdraw_session", sessionData.sessionToken);
+        setSessionToken(sessionData.sessionToken);
+        return sessionData.sessionToken;
+      })();
+      response = await send(token);
+      try { data = await response.json() as typeof data; }
+      catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
+    }
+
     if (!response.ok) {
       if (response.status === 401 || data.error === "UNAUTHORIZED" || data.error === "SESSION_EXPIRED") {
         localStorage.removeItem("streamdraw_session");
         setSessionToken("");
       }
       const friendlyErrors: Record<string, string> = {
-        UNAUTHORIZED: "Sesja wygasła. Odśwież stronę, aby utworzyć nową sesję.",
-        SESSION_EXPIRED: "Sesja wygasła. Odśwież stronę, aby kontynuować.",
+        UNAUTHORIZED: "Nie udało się uwierzytelnić sesji. Spróbuj ponownie.",
+        SESSION_EXPIRED: "Nowa sesja również wygasła. Spróbuj ponownie.",
         LIVE_CHAT_ENDED: "Czat transmisji został zakończony lub wyłączony.",
         CHAT_UNAVAILABLE_OR_QUOTA: "YouTube nie udostępnia teraz czatu albo został osiągnięty limit API.",
         NO_ELIGIBLE_ENTRIES: "Nie ma już dostępnych zakwalifikowanych uczestników.",
