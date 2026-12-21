@@ -398,6 +398,7 @@ function DashboardApp() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let activeController: AbortController | null = null;
+    let visibilityAbortController: AbortController | null = null;
     const isDocumentHidden = () => document.visibilityState === "hidden";
     let pageToken: string | null = null;
     let retryAttempt = 0;
@@ -487,6 +488,11 @@ function DashboardApp() {
       } catch (error) {
         clearTimeout(requestTimeout);
         if (stopped) return;
+        if (controller === visibilityAbortController) {
+          visibilityAbortController = null;
+          if (isDocumentHidden()) timer = setTimeout(poll, 5000);
+          return;
+        }
         if (isDocumentHidden()) {
           setChatPolling(false);
           timer = setTimeout(poll, 5000);
@@ -534,7 +540,10 @@ function DashboardApp() {
     const handleVisibilityChange = () => {
       if (isDocumentHidden()) {
         if (timer) clearTimeout(timer);
-        activeController?.abort();
+        if (activeController) {
+          visibilityAbortController = activeController;
+          activeController.abort();
+        }
         setChatPolling(false);
       } else {
         if (timer) clearTimeout(timer);
@@ -884,6 +893,7 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let activeController: AbortController | null = null;
+    let visibilityAbortController: AbortController | null = null;
     const isDocumentHidden = () => document.visibilityState === "hidden";
     const refresh = async () => {
       if (stopped) return;
@@ -905,6 +915,11 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
       } catch (reason) {
         clearTimeout(timeout);
         if (stopped) return;
+        if (controller === visibilityAbortController) {
+          visibilityAbortController = null;
+          if (isDocumentHidden()) timer = setTimeout(refresh, 5000);
+          return;
+        }
         if (isDocumentHidden()) {
           timer = setTimeout(refresh, 5000);
           return;
@@ -918,7 +933,10 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     const handleVisibilityChange = () => {
       if (isDocumentHidden()) {
         if (timer) clearTimeout(timer);
-        activeController?.abort();
+        if (activeController) {
+          visibilityAbortController = activeController;
+          activeController.abort();
+        }
       } else {
         if (timer) clearTimeout(timer);
         void refresh();
