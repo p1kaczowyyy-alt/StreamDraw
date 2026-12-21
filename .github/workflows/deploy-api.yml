@@ -26,6 +26,10 @@ jobs:
           corepack prepare pnpm@10.0.0 --activate
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
+      - name: Typecheck API
+        run: pnpm --filter @streamdraw/api typecheck
+      - name: Run API tests
+        run: pnpm --filter @streamdraw/api test
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
