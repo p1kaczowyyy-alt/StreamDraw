@@ -350,10 +350,10 @@ function DashboardApp() {
             </section>
 
             <section className="panel-card giveaway-panel">
-              <div className="panel-heading"><div><h2><Gift size={17} /> Konfiguracja losowania</h2><p>Ustaw zasady i przygotuj losowanie</p></div><span className="draft-tag">SZKIC</span></div>
+              <div className="panel-heading"><div><h2><Gift size={17} /> Konfiguracja losowania</h2><p>Ustaw zasady i przygotuj losowanie</p></div><span className="draft-tag">{winner ? "PO LOSOWANIU" : giveawaySessionId ? "AKTYWNE" : "SZKIC"}</span></div>
               <div className="form-section">
                 <label htmlFor="prize">Nagroda <span>OPCJONALNIE</span></label>
-                <div className="field-with-icon"><Gift size={16} /><input id="prize" value={prize} onChange={(event) => setPrize(event.target.value)} maxLength={80} placeholder="Np. karta podarunkowa" /></div>
+                <div className="field-with-icon"><Gift size={16} /><input id="prize" disabled={Boolean(giveawaySessionId)} value={prize} onChange={(event) => setPrize(event.target.value)} maxLength={80} placeholder="Np. karta podarunkowa" /></div>
               </div>
               <div className="form-section">
                 <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
@@ -363,15 +363,15 @@ function DashboardApp() {
               <div className="form-section">
                 <label>Animacja losowania</label>
                 <div className="animation-options">
-                  <button type="button" className={animation === "wheel" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("wheel")}><span className="animation-art wheel-art"><span /></span><span><strong>Koło fortuny</strong><small>Klasyczne losowanie</small></span>{animation === "wheel" && <Check size={15} />}</button>
-                  <button type="button" className={animation === "case" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("case")}><span className="animation-art case-art"><Gift size={19} /></span><span><strong>Otwieranie skrzynki</strong><small>Efekt niespodzianki</small></span>{animation === "case" && <Check size={15} />}</button>
+                  <button type="button" disabled={Boolean(giveawaySessionId)} className={animation === "wheel" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("wheel")}><span className="animation-art wheel-art"><span /></span><span><strong>Koło fortuny</strong><small>Klasyczne losowanie</small></span>{animation === "wheel" && <Check size={15} />}</button>
+                  <button type="button" disabled={Boolean(giveawaySessionId)} className={animation === "case" ? "animation-option chosen" : "animation-option"} onClick={() => setAnimation("case")}><span className="animation-art case-art"><Gift size={19} /></span><span><strong>Otwieranie skrzynki</strong><small>Efekt niespodzianki</small></span>{animation === "case" && <Check size={15} />}</button>
                 </div>
               </div>
               <div className="form-two-cols">
-                <div className="form-section"><label htmlFor="duration">Czas animacji</label><div className="select-wrap"><select id="duration" value={duration} onChange={(event) => setDuration(event.target.value)}><option value="5">5 sekund</option><option value="8">8 sekund</option><option value="10">10 sekund</option><option value="15">15 sekund</option></select><ChevronDown size={14} /></div></div>
-                <div className="form-section"><label>Ustawienia</label><button type="button" className={noRepeat ? "toggle-setting enabled" : "toggle-setting"} onClick={() => setNoRepeat(!noRepeat)}><span className="toggle"><i /></span><span>Bez powtórzeń</span></button></div>
+                <div className="form-section"><label htmlFor="duration">Czas animacji</label><div className="select-wrap"><select id="duration" disabled={Boolean(giveawaySessionId)} value={duration} onChange={(event) => setDuration(event.target.value)}><option value="5">5 sekund</option><option value="8">8 sekund</option><option value="10">10 sekund</option><option value="15">15 sekund</option></select><ChevronDown size={14} /></div></div>
+                <div className="form-section"><label>Ustawienia</label><button type="button" disabled={Boolean(giveawaySessionId)} className={noRepeat ? "toggle-setting enabled" : "toggle-setting"} onClick={() => setNoRepeat(!noRepeat)}><span className="toggle"><i /></span><span>Bez powtórzeń</span></button></div>
               </div>
-              <div className="draw-preview">
+              {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
                 <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => { void navigator.clipboard.writeText(overlayUrl); setNotice("Skopiowano link nakładki OBS."); }}><Copy size={14} /> Kopiuj</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
