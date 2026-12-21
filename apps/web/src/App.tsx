@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
-  Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
+  Search, ShieldCheck, Sparkles, Trophy, X,
   Users, WandSparkles, Youtube, MonitorPlay, Copy
 } from "lucide-react";
 
@@ -345,6 +345,14 @@ function DashboardApp() {
         videoId: result.videoId, liveChatId: result.liveChatId,
         title: result.title, channelTitle: result.channelTitle,
       }) as { streamSessionId: string };
+      let disconnectWarning = "";
+      if (connectedStream) {
+        try {
+          await authorizedFetch("/api/stream/disconnect", { streamSessionId: connectedStream.streamSessionId });
+        } catch {
+          disconnectWarning = "Nowa transmisja działa, ale poprzednia sesja nie została oznaczona jako rozłączona.";
+        }
+      }
       setParticipants([]);
       setChat([]);
       seenChatMessageIds.current.clear();
@@ -353,7 +361,7 @@ function DashboardApp() {
       setCurrentWinners([]);
       setOverlayUrl("");
       setConnectedStream({ ...result, streamSessionId: saved.streamSessionId });
-      setNotice("Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
+      setNotice(disconnectWarning || "Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
@@ -608,6 +616,17 @@ function DashboardApp() {
     } finally { setRevokingOverlay(false); }
   }
 
+  async function disconnectStream() {
+    if (!connectedStream) return;
+    try {
+      await authorizedFetch("/api/stream/disconnect", { streamSessionId: connectedStream.streamSessionId });
+      setConnectedStream(null);
+      setChat([]);
+      setNotice("Transmisja została rozłączona i zapisano to w historii.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Nie udało się rozłączyć transmisji.");
+    }
+  }
   async function copyOverlayLink() {
     if (!overlayUrl || copyingOverlay) return;
     setCopyingOverlay(true);
@@ -770,7 +789,7 @@ function DashboardApp() {
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
                 {chat.length === 0 && <div className="empty-state"><MessageCircle size={23} /><strong>{connectedStream ? "Czekam na wiadomości" : "Czat jest offline"}</strong><span>{connectedStream ? "Nowe wiadomości z transmisji pojawią się tutaj." : "Połącz transmisję YouTube, aby wyświetlić czat."}</span></div>}
               </div>
-              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setChat([]); setNotice("Rozłączono transmisję. Możesz połączyć ją ponownie w dowolnym momencie."); }}><Play size={13} /> Rozłącz</button></div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => void disconnectStream()} disabled={!connectedStream}><X size={13} /> Rozłącz</button></div>
             </section>
           </div>
 
