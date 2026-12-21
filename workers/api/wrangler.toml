@@ -5,3 +5,29 @@ compatibility_date = "2025-01-09"
 [vars]
 # Exact public frontend origin. Replace with the deployed site origin before production.
 ALLOWED_ORIGIN = "http://localhost:5173"
+
+
+# Approximate per-IP limits. Namespace IDs must be unique within this Cloudflare account.
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "62120261201"
+
+[ratelimits.simple]
+limit = 120
+period = 60
+
+[[ratelimits]]
+name = "YOUTUBE_RATE_LIMITER"
+namespace_id = "62120261202"
+
+[ratelimits.simple]
+limit = 30
+period = 60
+
+[[ratelimits]]
+name = "SESSION_RATE_LIMITER"
+namespace_id = "62120261203"
+
+[ratelimits.simple]
+limit = 5
+period = 60
