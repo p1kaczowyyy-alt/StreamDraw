@@ -1,0 +1,149 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+const env = {
+  ALLOWED_ORIGIN: "https://streamdraw.example",
+  SUPABASE_URL: "https://database.example",
+  SUPABASE_SERVICE_ROLE_KEY: "service-secret",
+  YOUTUBE_API_KEY: "youtube-secret",
+};
+const token = "a".repeat(64);
+
+function request(path, { method = "GET", authorization = `Bearer ${token}`, body } = {}) {
+  return new Request(`https://api.example${path}`, {
+    method,
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      ...(authorization ? { Authorization: authorization } : {}),
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+function mockSessionFetch(t, handler) {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) {
+      return Response.json([{ id: "owner-session" }]);
+    }
+    return handler(url, init);
+  };
+}
+
+test("history rejects missing authorization before querying Supabase", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(request("/api/history", { authorization: null }), env);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "UNAUTHORIZED");
+  assert.equal(calls, 0);
+});
+
+test("history returns only the current session streams and sorts giveaways and winners", async (t) => {
+  const streamRows = [{
+    id: "stream-1",
+    youtube_video_id: "abcdefghijk",
+    video_title: "Stream",
+    channel_title: "Kanał",
+    connected_at: "2026-12-20T10:00:00Z",
+    disconnected_at: null,
+    giveaway_sessions: [{
+      id: "giveaway-1", prize: "Nagroda", keyword: "!win", animation: "wheel",
+      duration_seconds: 8, status: "drawn", created_at: "2026-12-20T11:00:00Z",
+      completed_at: "2026-12-20T11:01:00Z",
+      giveaway_winners: [
+        { id: "winner-2", draw_order: 2, drawn_at: "2026-12-20T11:01:02Z", giveaway_entries: { display_name: "Drugi" } },
+        { id: "winner-1", draw_order: 1, drawn_at: "2026-12-20T11:01:01Z", giveaway_entries: { display_name: "Pierwszy" } },
+      ],
+    }, {
+      id: "giveaway-older", prize: "Starsza", keyword: "!go", animation: "case",
+      duration_seconds: 5, status: "open", created_at: "2026-12-20T09:00:00Z",
+      completed_at: null, giveaway_winners: [],
+    }],
+  }];
+  let streamQuery;
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) {
+      streamQuery = url;
+      return Response.json(streamRows);
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  });
+
+  const response = await worker.fetch(request("/api/history"), env);
+  assert.equal(response.status, 200);
+  assert.equal(streamQuery.searchParams.get("streamer_session_id"), "eq.owner-session");
+  const payload = await response.json();
+  assert.equal(payload.history.length, 1);
+  assert.equal(payload.history[0].giveaways[0].id, "giveaway-1");
+  assert.deepEqual(payload.history[0].giveaways[0].winners.map((winner) => winner.display_name), ["Pierwszy", "Drugi"]);
+});
+
+test("YouTube resolve rejects an invalid URL without contacting Google", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    calls.push(url.hostname);
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
+    throw new Error("Google must not be called for invalid URL");
+  };
+
+  const response = await worker.fetch(request("/api/youtube/resolve", {
+    method: "POST", body: { url: "https://example.com/not-youtube" },
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_YOUTUBE_URL");
+  assert.deepEqual(calls, ["database.example"]);
+});
+
+test("YouTube resolve maps API quota or permission errors to a useful server error", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.hostname === "www.googleapis.com") return new Response("{}", { status: 403 });
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/resolve", {
+    method: "POST", body: { url: "https://www.youtube.com/watch?v=abcdefghijk" },
+  }), env);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "YOUTUBE_API_UNAVAILABLE");
+});
+
+test("YouTube chat refuses a chat ID not attached to the caller's stream", async (t) => {
+  let googleCalls = 0;
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([]);
+    if (url.hostname === "www.googleapis.com") googleCalls += 1;
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/chat", {
+    method: "POST", body: { liveChatId: "chat_id_123" },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "FORBIDDEN");
+  assert.equal(googleCalls, 0);
+});
+
+test("YouTube chat maps a 403 response to a clear unavailable-or-quota error", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.hostname === "www.googleapis.com") return new Response("{}", { status: 403 });
+    throw new Error("Unexpected request: " + url.href);
+  });
+
+  const response = await worker.fetch(request("/api/youtube/chat", {
+    method: "POST", body: { liveChatId: "chat_id_123" },
+  }), env);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "CHAT_UNAVAILABLE_OR_QUOTA");
+});
