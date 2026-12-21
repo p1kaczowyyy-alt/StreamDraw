@@ -254,3 +254,48 @@ test("YouTube resolve refuses a stream without an active live chat", async (t) =
   assert.equal(response.status, 422);
   assert.equal((await response.json()).error, "LIVE_CHAT_UNAVAILABLE");
 });
+
+
+test("giveaway state restores owned giveaway settings, entries, and winners", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{
+      id: "giveaway-1", stream_session_id: "stream-1", prize: "Nagroda",
+      keyword: "!join", animation: "wheel", duration_seconds: 8, no_repeat: true, status: "drawn",
+    }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
+    if (url.pathname.endsWith("/giveaway_entries")) return Response.json([{
+      youtube_author_channel_id: "channel-1", display_name: "Uczestnik",
+      last_message: "!join", eligible_at: "2026-12-21T10:00:00Z",
+      first_seen_at: "2026-12-21T09:59:00Z",
+    }]);
+    if (url.pathname.endsWith("/giveaway_winners")) return Response.json([{
+      draw_order: 1, drawn_at: "2026-12-21T10:01:00Z",
+      giveaway_entries: { display_name: "Uczestnik" },
+    }]);
+    throw new Error("Unexpected request: " + url.pathname);
+  });
+
+  const response = await worker.fetch(request("/api/giveaway/state?giveawaySessionId=11111111-1111-4111-8111-111111111111"), env);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.giveaway.prize, "Nagroda");
+  assert.equal(payload.giveaway.status, "drawn");
+  assert.equal(payload.entries[0].channelId, "channel-1");
+  assert.equal(payload.entries[0].eligible, true);
+  assert.equal(payload.winners[0].displayName, "Uczestnik");
+});
+
+test("giveaway state rejects a giveaway owned by another session", async (t) => {
+  mockSessionFetch(t, async (url) => {
+    if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{
+      id: "giveaway-1", stream_session_id: "stream-foreign", prize: "Nagroda",
+      keyword: "!join", animation: "wheel", duration_seconds: 8, no_repeat: true, status: "open",
+    }]);
+    if (url.pathname.endsWith("/stream_sessions")) return Response.json([]);
+    throw new Error("Unexpected request: " + url.pathname);
+  });
+
+  const response = await worker.fetch(request("/api/giveaway/state?giveawaySessionId=11111111-1111-4111-8111-111111111111"), env);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "FORBIDDEN");
+});
