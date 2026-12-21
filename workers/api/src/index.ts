@@ -526,12 +526,24 @@ export default {
         });
         if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
         const key = env.SUPABASE_SERVICE_ROLE_KEY;
-        const endpoint = new URL(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/giveaway_entries`);
-        endpoint.searchParams.set("giveaway_session_id", `eq.${giveaways[0].id}`);
-        const response = await fetch(endpoint, { method: "DELETE", headers: {
-          apikey: key, Authorization: `Bearer ${key}`, Prefer: "return=minimal",
-        }});
-        if (!response.ok) throw new Error("ENTRY_CLEAR_FAILED");
+        const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/clear_giveaway_entries`, {
+          method: "POST",
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ p_giveaway_session_id: giveaways[0].id }),
+        });
+        if (!response.ok) {
+          const errorPayload = await response.json().catch(() => ({})) as { message?: string; details?: string };
+          const detail = `${errorPayload.message ?? ""} ${errorPayload.details ?? ""}`;
+          if (detail.includes("GIVEAWAY_NOT_OPEN")) {
+            return json({ error: "GIVEAWAY_ALREADY_DRAWN", message: "Nie można usuwać uczestników po wykonaniu losowania." }, 409, origin, allowedOrigin);
+          }
+          throw new Error("ENTRY_CLEAR_FAILED");
+        }
         return json({ cleared: true }, 200, origin, allowedOrigin);
       } catch { return json({ error: "ENTRY_CLEAR_FAILED", message: "Nie udało się wyczyścić uczestników." }, 502, origin, allowedOrigin); }
     }
