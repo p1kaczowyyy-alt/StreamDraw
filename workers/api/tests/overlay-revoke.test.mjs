@@ -55,7 +55,7 @@ test("overlay revoke invalidates all active tokens for an owned giveaway", async
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
   let patchUrl = "";
-  let patchBody: unknown;
+  let patchBody;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("/streamer_sessions")) return Response.json([{ id: "owner-session" }]);
@@ -74,5 +74,5 @@ test("overlay revoke invalidates all active tokens for an owned giveaway", async
   assert.deepEqual(await response.json(), { revoked: true });
   assert.match(patchUrl, /overlay_tokens/);
   assert.match(patchUrl, /revoked_at=is.null/);
-  assert.equal(typeof (patchBody as { revoked_at?: unknown }).revoked_at, "string");
+  assert.equal(typeof patchBody?.revoked_at, "string");
 });
