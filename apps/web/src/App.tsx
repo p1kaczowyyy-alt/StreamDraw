@@ -38,6 +38,8 @@ function DashboardApp() {
   const [expandedHistoryId, setExpandedHistoryId] = useState("");
   const [historyDetails, setHistoryDetails] = useState<Record<string, HistoryGiveawayState>>({});
   const [historyDetailLoading, setHistoryDetailLoading] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<"all" | "open" | "drawn">("all");
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -59,6 +61,16 @@ function DashboardApp() {
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
+  const visibleHistory = history.map((stream) => ({
+    ...stream,
+    giveaways: stream.giveaways.filter((giveaway) => {
+      const term = historyQuery.trim().toLocaleLowerCase();
+      const matchesQuery = !term || [stream.video_title, stream.channel_title, giveaway.prize, ...(giveaway.winners ?? []).map((item) => item.display_name)]
+        .some((value) => value.toLocaleLowerCase().includes(term));
+      const matchesStatus = historyStatusFilter === "all" || giveaway.status === historyStatusFilter;
+      return matchesQuery && matchesStatus;
+    }),
+  })).filter((stream) => stream.giveaways.length > 0);
   async function toggleHistoryDetails(giveawayId: string) {
     if (expandedHistoryId === giveawayId) {
       setExpandedHistoryId("");
@@ -734,7 +746,11 @@ function DashboardApp() {
 
           <section className="panel-card" id="historia" style={{ marginTop: 20 }}>
             <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię" disabled={historyLoading}><Activity size={17} /></button></div>
-            {historyLoading && history.length === 0 ? <div className="empty-state"><Activity size={23} /><strong>Ładowanie historii...</strong><span>Pobieram zapisane losowania.</span></div> : history.length === 0 ? <div className="empty-state"><History size={23} /><strong>{historyLoaded ? "Brak historii" : "Historia jeszcze nie została pobrana"}</strong><span>{historyLoaded ? "Po pierwszym losowaniu pojawi się ono tutaj." : "Kliknij odśwież, aby pobrać zapisane losowania."}</span></div> : history.map((stream) => <div key={stream.id}>
+            {history.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "0 0 14px" }}>
+              <div style={{ position: "relative", flex: "1 1 220px" }}><Search size={15} style={{ position: "absolute", left: 11, top: 12, opacity: .55 }} /><input aria-label="Szukaj w historii" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} placeholder="Szukaj transmisji, nagrody lub zwycięzcy..." style={{ width: "100%", paddingLeft: 34 }} /></div>
+              <select aria-label="Filtruj status losowania" value={historyStatusFilter} onChange={(event) => setHistoryStatusFilter(event.target.value as "all" | "open" | "drawn")} style={{ minWidth: 140 }}><option value="all">Wszystkie statusy</option><option value="drawn">Zakończone</option><option value="open">Otwarte</option></select>
+            </div>}
+            {historyLoading && history.length === 0 ? <div className="empty-state"><Activity size={23} /><strong>Ładowanie historii...</strong><span>Pobieram zapisane losowania.</span></div> : history.length === 0 ? <div className="empty-state"><History size={23} /><strong>{historyLoaded ? "Brak historii" : "Historia jeszcze nie została pobrana"}</strong><span>{historyLoaded ? "Po pierwszym losowaniu pojawi się ono tutaj." : "Kliknij odśwież, aby pobrać zapisane losowania."}</span></div> : visibleHistory.length === 0 ? <div className="empty-state"><Search size={22} /><strong>Brak pasujących wyników</strong><span>Zmień wyszukiwaną frazę lub filtr statusu.</span></div> : visibleHistory.map((stream) => <div key={stream.id}>
               <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{stream.connected_at ? new Date(stream.connected_at).toLocaleDateString("pl-PL") : "—"}</span></div>
               {stream.giveaways.map((giveaway) => <div key={giveaway.id}>
                 <div className="participant-row"><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : giveaway.status === "open" ? "otwarte" : "zakończone"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span><button className="more-button" onClick={() => void toggleHistoryDetails(giveaway.id)} aria-label={expandedHistoryId === giveaway.id ? "Ukryj szczegóły" : "Pokaż szczegóły"}>{expandedHistoryId === giveaway.id ? <ChevronDown size={17} /> : <ArrowRight size={17} />}</button></div>
