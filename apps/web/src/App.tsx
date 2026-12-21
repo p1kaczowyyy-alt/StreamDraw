@@ -74,7 +74,7 @@ function App() {
   async function authorizedFetch(path: string, body?: unknown, method = "POST") {
     const response = await fetch(API_BASE_URL + path, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sessionToken || localStorage.getItem("streamdraw_session") || "") },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = await response.json() as { message?: string; error?: string; [key: string]: unknown };
@@ -229,6 +229,48 @@ function App() {
       if (timer) clearTimeout(timer);
     };
   }, [connectedStream, keyword]);
+
+  useEffect(() => {
+    if (!giveawaySessionId || !sessionToken || !participants.length) return;
+    const entries = participants.filter((person) => person.authorChannelId).map((person) => ({
+      channelId: person.authorChannelId, displayName: person.name,
+      message: person.message, eligible: person.eligible,
+    }));
+    if (entries.length) void authorizedFetch("/api/giveaway/entries", { giveawaySessionId, entries }).catch((error) => {
+      setNotice(error instanceof Error ? error.message : "Nie udało się zapisać uczestników.");
+    });
+  }, [participants, giveawaySessionId, sessionToken]);
+
+  async function drawWinner() {
+    if (!connectedStream || drawing) return;
+    setDrawing(true);
+    setNotice("");
+    try {
+      let activeId = giveawaySessionId;
+      if (!activeId) {
+        const created = await authorizedFetch("/api/giveaway/create", {
+          streamSessionId: connectedStream.streamSessionId, prize, keyword, animation,
+          durationSeconds: Number(duration), noRepeat,
+        }) as { giveawaySessionId: string };
+        activeId = created.giveawaySessionId;
+        setGiveawaySessionId(activeId);
+      }
+      const entries = participants.filter((person) => person.authorChannelId).map((person) => ({
+        channelId: person.authorChannelId, displayName: person.name,
+        message: person.message, eligible: person.eligible,
+      }));
+      await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries });
+      const result = await authorizedFetch("/api/giveaway/draw", { giveawaySessionId: activeId }) as {
+        winner: { display_name: string; draw_order: number };
+      };
+      setWinner(result.winner);
+      setNotice("Zwycięzca: " + result.winner.display_name);
+      await loadHistory();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Losowanie nie powiodło się.");
+    } finally { setDrawing(false); }
+  }
+
   function clearParticipants() {
     setParticipants([]);
     setNotice("Lista uczestników została wyczyszczona.");
@@ -252,7 +294,7 @@ function App() {
           <a className="active" href="#panel"><Activity size={17} /> Panel losowania</a>
           <a href="#uczestnicy"><Users size={17} /> Uczestnicy <span className="nav-count">{eligibleCount}</span></a>
           <a href="#czat"><MessageCircle size={17} /> Czat na żywo</a>
-          <a href="#historia" onClick={(event) => { event.preventDefault(); setNotice("Historia pojawi się po uruchomieniu bazy danych i prywatnych sesji."); }}><History size={17} /> Historia losowań</a>
+          <a href="#historia" onClick={(event) => { event.preventDefault(); void loadHistory(); document.getElementById("historia")?.scrollIntoView({ behavior: "smooth" }); }}><History size={17} /> Historia losowań</a>
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-security"><ShieldCheck size={17} /><div><strong>Bezpieczna sesja</strong><small>Dane demonstracyjne</small></div></div>
@@ -340,7 +382,7 @@ function App() {
               <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
-                <button className="draw-button" type="button" onClick={() => setNotice("Losowanie demonstracyjne jest wyłączone. Wynik będzie wybierany bezpiecznie na backendzie po integracji API.")} disabled={eligibleCount === 0}><Sparkles size={17} /> Losuj zwycięzcę <ArrowRight size={16} /></button>
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button>{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
                 <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
               </div>
             </section>
@@ -354,6 +396,11 @@ function App() {
               <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => { setConnectedStream(null); setNotice("Wklej ponownie link do transmisji, aby wznowić połączenie."); }}><Play size={13} /> Rozłącz</button></div>
             </section>
           </div>
+
+          <section className="panel-card" id="historia" style={{ marginTop: 20 }}>
+            <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię"><Activity size={17} /></button></div>
+            {history.length === 0 ? <div className="empty-state"><History size={23} /><strong>Brak historii</strong><span>Po pierwszym losowaniu pojawi się ono tutaj.</span></div> : history.map((stream) => <div key={stream.id} className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{new Date(stream.giveaways[0]?.created_at ?? Date.now()).toLocaleDateString("pl-PL")}</span></div>)}
+          </section>
 
           <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className="footer-dot" /> Wszystkie systemy działają</span><span>StreamDraw • 2026</span></footer>
         </div>
