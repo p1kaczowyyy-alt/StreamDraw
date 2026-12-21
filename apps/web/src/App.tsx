@@ -714,7 +714,7 @@ function DashboardApp() {
       ["Nazwa", "Wiadomość", "Zakwalifikowany", "Godzina"],
       ...participants.map((person) => [person.name, person.message, person.eligible ? "Tak" : "Nie", person.time]),
     ];
-    const csv = "\\uFEFF" + rows.map((row) => row.map(escapeCsvCell).join(";")).join("\\r\\n");
+    const csv = "\uFEFF" + rows.map((row) => row.map(escapeCsvCell).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
