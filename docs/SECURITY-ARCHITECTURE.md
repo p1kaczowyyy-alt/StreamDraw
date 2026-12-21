@@ -35,7 +35,7 @@ Lista uczestników może być synchronizowana, gdy losowanie ma status open. Po 
 
 ## Overlay OBS
 
-Overlay otrzymuje osobny losowy token tylko do odczytu, przypisany do jednego losowania. W bazie przechowywany jest wyłącznie skrót tokenu. Token nie pozwala na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją. Token wygasa po 180 dniach.
+Overlay otrzymuje osobny losowy token tylko do odczytu, przypisany do jednego losowania. W bazie przechowywany jest wyłącznie skrót tokenu. Token nie pozwala na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją. Token wygasa po 180 dniach; właściciel może wcześniej unieważnić wszystkie aktywne linki do danego losowania.
 
 ## Ograniczenia przed publicznym startem
 
