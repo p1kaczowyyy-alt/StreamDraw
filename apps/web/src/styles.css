@@ -33,6 +33,13 @@
 
 
 
+/* Current winners list */
+.current-winners{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff12}
+.current-winners .draw-security button{display:inline-flex;align-items:center;gap:4px;margin-left:5px;padding:4px 7px;border:1px solid #ffffff18;border-radius:5px;background:#ffffff08;color:#c8baff;font-size:7px;cursor:pointer}
+.current-winner-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #ffffff0d;border-radius:7px;background:#ffffff05}
+.current-winner-row span{color:#b6a5ff;font-size:9px;font-weight:800}
+.current-winner-row strong{min-width:0;overflow:hidden;color:#e5e1f7;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+
 /* In-page presentation mode */
 .presentation-open-button{width:100%;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border:1px solid #8e7aff55;border-radius:8px;background:#8e7aff12;color:#c7bbff;font-size:11px;font-weight:650;cursor:pointer}
 .presentation-open-button:hover{background:#8e7aff22}.presentation-open-button:disabled{opacity:.45;cursor:not-allowed}
