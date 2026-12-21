@@ -203,7 +203,7 @@ test("YouTube chat rejects invalid page tokens before contacting Google", async 
   });
 
   const response = await worker.fetch(request("/api/youtube/chat", {
-    method: "POST", body: { liveChatId: "chat_id_123", pageToken: "bad\\n token" },
+    method: "POST", body: { liveChatId: "chat_id_123", pageToken: "bad\n token" },
   }), env);
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, "INVALID_PAGE_TOKEN");
