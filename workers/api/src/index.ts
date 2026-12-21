@@ -1,4 +1,4 @@
-import { createSecret, hashSecret, insertRow, selectRows } from "./supabase.ts";
+import { createSecret, hashSecret, insertRow, selectRows, updateRows } from "./supabase.ts";
 import { enforceBodyLimit, extractVideoId, isJsonContentType } from "./validation.ts";
 
 interface RateLimitBinding {
@@ -380,6 +380,29 @@ export default {
         return json({ sessionToken: token, expiresAt }, 201, origin, allowedOrigin);
       } catch {
         return json({ error: "SESSION_CREATE_FAILED", message: "Nie udało się utworzyć prywatnej sesji. Spróbuj ponownie." }, 502, origin, allowedOrigin);
+      }
+    }
+
+    if (url.pathname === "/api/session/revoke" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      try {
+        const tokenHash = await hashSecret(tokenMatch[1]);
+        const sessions = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id", token_hash: `eq.${tokenHash}`,
+          expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
+        });
+        if (!sessions[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const revokedAt = new Date().toISOString();
+        await updateRows(env, "stream_sessions", {
+          streamer_session_id: `eq.${sessions[0].id}`, disconnected_at: "is.null",
+        }, { disconnected_at: revokedAt });
+        await updateRows(env, "streamer_sessions", { id: `eq.${sessions[0].id}` }, { revoked_at: revokedAt });
+        return json({ revoked: true }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "SESSION_REVOKE_FAILED", message: "Nie udało się bezpiecznie zakończyć sesji. Spróbuj ponownie." }, 502, origin, allowedOrigin);
       }
     }
 
