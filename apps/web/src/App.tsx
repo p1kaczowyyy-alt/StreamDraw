@@ -31,7 +31,7 @@ function DashboardApp() {
   const [drawing, setDrawing] = useState(false);
   const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
   const [currentWinners, setCurrentWinners] = useState<Array<{ display_name: string; draw_order: number }>>([]);
-  const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; youtube_video_id?: string; youtube_live_chat_id?: string; video_title: string; channel_title: string; connected_at?: string; disconnected_at?: string | null; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [streamUrl, setStreamUrl] = useState("");
@@ -148,7 +148,21 @@ function DashboardApp() {
     try {
       const data = await authorizedFetch("/api/history", undefined, "GET") as { history?: typeof history };
       if (requestId !== historyRequestId.current) return;
-      setHistory(data.history ?? []);
+      const loadedHistory = data.history ?? [];
+      setHistory(loadedHistory);
+      const activeStream = loadedHistory.find((stream) => !stream.disconnected_at && stream.youtube_video_id && stream.youtube_live_chat_id);
+      if (activeStream && !connectedStream) {
+        setConnectedStream({
+          videoId: activeStream.youtube_video_id!,
+          liveChatId: activeStream.youtube_live_chat_id!,
+          title: activeStream.video_title,
+          channelTitle: activeStream.channel_title,
+          streamSessionId: activeStream.id,
+          status: "connected",
+        });
+        setStreamUrl("https://www.youtube.com/watch?v=" + activeStream.youtube_video_id);
+        setNotice("Przywrócono ostatnią aktywną transmisję. Ponownie odbieramy czat.");
+      }
       setHistoryLoaded(true);
     } catch (error) {
       if (requestId === historyRequestId.current) {
