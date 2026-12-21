@@ -569,7 +569,7 @@ function DashboardApp() {
       let activeId = giveawaySessionId;
       if (!activeId) {
         const created = await authorizedFetch("/api/giveaway/create", {
-          streamSessionId: connectedStream.streamSessionId, prize, keyword, animation,
+          streamSessionId: connectedStream.streamSessionId, prize: prize.trim(), keyword: keyword.trim(), animation,
           durationSeconds: Number(duration), noRepeat,
         }) as { giveawaySessionId: string };
         activeId = created.giveawaySessionId;
@@ -723,7 +723,7 @@ function DashboardApp() {
             <button className="secondary-button" onClick={() => setNotice("Skróty: Ctrl + K — wyszukiwanie uczestników, Esc — wyczyszczenie wyszukiwania.")}><CircleHelp size={16} /> Skróty klawiszowe</button>
           </div>
 
-          {notice && <div className="notice-banner"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
+          {notice && <div className="notice-banner" role="status" aria-live="polite"><ShieldCheck size={16} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Zamknij komunikat">×</button></div>}
 
           <form className="connect-card" onSubmit={handleConnect}>
             <div className="connect-icon"><Youtube size={21} /></div>
@@ -770,7 +770,7 @@ function DashboardApp() {
               <div className="form-section">
                 <label htmlFor="keyword">Słowo kluczowe <span>WYMAGANE</span></label>
                 <div className="field-with-icon keyword-field"><Hash size={16} /><input id="keyword" type={showKeyword ? "text" : "password"} value={keyword} onChange={(event) => setKeyword(event.target.value)} disabled={Boolean(giveawaySessionId)} maxLength={24} placeholder="!join" /><button type="button" onClick={() => setShowKeyword(!showKeyword)}>{showKeyword ? "Widoczne" : "Ukryte"}</button></div>
-                <small className="field-hint">{giveawaySessionId ? "Słowo kluczowe jest zablokowane podczas aktywnego losowania." : "Widzowie wpisują to słowo na czacie, aby dołączyć."}</small>
+                <small className="field-hint">{giveawaySessionId ? "Słowo kluczowe jest zablokowane podczas aktywnego losowania." : keyword.trim() ? "Widzowie wpisują to słowo na czacie, aby dołączyć." : "Wpisz słowo kluczowe, aby można było rozpocząć losowanie."}</small>
               </div>
               <div className="form-section">
                 <label>Animacja losowania</label>
@@ -786,7 +786,7 @@ function DashboardApp() {
               {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length})</div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length})</div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
