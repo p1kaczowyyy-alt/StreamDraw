@@ -132,7 +132,12 @@ function DashboardApp() {
   function exportHistoryCsv(giveawayId: string) {
     const details = historyDetails[giveawayId];
     if (!details) return;
-    const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const quote = (value: unknown) => {
+      const raw = String(value ?? "");
+      // Prevent spreadsheet formula injection from YouTube display names and chat messages.
+      const safe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const rows = [
       ["Typ", "Pozycja", "Nazwa", "Wiadomość", "Zakwalifikowany", "Data"],
       ...details.entries.map((entry) => ["Uczestnik", "", entry.displayName, entry.message, entry.eligible ? "Tak" : "Nie", entry.firstSeenAt]),
