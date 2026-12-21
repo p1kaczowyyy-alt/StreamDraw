@@ -203,6 +203,16 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
   };
 }
 
+async function getActiveStreamerSessionId(request: Request, env: Env): Promise<string | null> {
+  const match = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+  if (!match || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  const sessions = await selectRows<{ id: string }>(env, "streamer_sessions", {
+    select: "id", token_hash: `eq.${await hashSecret(match[1])}`,
+    expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
+  });
+  return sessions[0]?.id ?? null;
+}
+
 interface ResponsePayload {
   status: number;
   body: Record<string, string>;
@@ -244,6 +254,9 @@ export default {
       if (!env.YOUTUBE_API_KEY) {
         return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze YouTube API." }, 503, origin, allowedOrigin);
       }
+      try {
+        if (!await getActiveStreamerSessionId(request, env)) return json({ error: "UNAUTHORIZED", message: "Utwórz lub odśwież prywatną sesję." }, 401, origin, allowedOrigin);
+      } catch { return json({ error: "SESSION_CHECK_FAILED" }, 502, origin, allowedOrigin); }
       const contentType = request.headers.get("Content-Type") ?? "";
       if (!contentType.toLowerCase().includes("application/json")) {
         return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
@@ -270,6 +283,9 @@ export default {
         return json({ error: "SERVER_NOT_CONFIGURED", message: "Administrator nie skonfigurował jeszcze YouTube API." }, 503, origin, allowedOrigin);
       }
 
+      try {
+        if (!await getActiveStreamerSessionId(request, env)) return json({ error: "UNAUTHORIZED", message: "Utwórz lub odśwież prywatną sesję." }, 401, origin, allowedOrigin);
+      } catch { return json({ error: "SESSION_CHECK_FAILED" }, 502, origin, allowedOrigin); }
       const contentType = request.headers.get("Content-Type") ?? "";
       if (!contentType.toLowerCase().includes("application/json")) {
         return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
@@ -434,6 +450,39 @@ export default {
       } catch {
         return json({ error: "ENTRIES_SAVE_FAILED", message: "Nie udało się zapisać uczestników." }, 502, origin, allowedOrigin);
       }
+    }
+
+    if (url.pathname === "/api/giveaway/entries/clear" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      let body: { giveawaySessionId?: unknown };
+      try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
+      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      try {
+        const owner = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
+          expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
+        });
+        if (!owner[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const giveaways = await selectRows<{ id: string; stream_session_id: string }>(env, "giveaway_sessions", {
+          select: "id,stream_session_id", id: `eq.${body.giveawaySessionId}`, limit: "1",
+        });
+        if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        const streams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id", id: `eq.${giveaways[0].stream_session_id}`, streamer_session_id: `eq.${owner[0].id}`, limit: "1",
+        });
+        if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
+        const key = env.SUPABASE_SERVICE_ROLE_KEY;
+        const endpoint = new URL(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/giveaway_entries`);
+        endpoint.searchParams.set("giveaway_session_id", `eq.${giveaways[0].id}`);
+        const response = await fetch(endpoint, { method: "DELETE", headers: {
+          apikey: key, Authorization: `Bearer ${key}`, Prefer: "return=minimal",
+        }});
+        if (!response.ok) throw new Error("ENTRY_CLEAR_FAILED");
+        return json({ cleared: true }, 200, origin, allowedOrigin);
+      } catch { return json({ error: "ENTRY_CLEAR_FAILED", message: "Nie udało się wyczyścić uczestników." }, 502, origin, allowedOrigin); }
     }
 
     if (url.pathname === "/api/giveaway/draw" && request.method === "POST") {
