@@ -153,3 +153,51 @@ test("clear participants deletes entries only after ownership and open-status ch
   assert.deepEqual(await response.json(), { cleared: true });
   assert.deepEqual(calls.at(-1), { path: "/rest/v1/giveaway_entries", method: "DELETE" });
 });
+
+
+test("draw endpoint rejects expired or revoked sessions before calling the draw RPC", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let rpcCalls = 0;
+  let sessionLookup;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) {
+      sessionLookup = url.searchParams;
+      return Response.json([]);
+    }
+    if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) rpcCalls += 1;
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(drawRequest(), env);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "SESSION_EXPIRED");
+  assert.equal(sessionLookup?.get("expires_at")?.startsWith("gt."), true);
+  assert.equal(sessionLookup?.get("revoked_at"), "is.null");
+  assert.equal(rpcCalls, 0);
+});
+
+test("draw endpoint rejects malformed giveaway IDs before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let databaseCalls = 0;
+  globalThis.fetch = async () => {
+    databaseCalls += 1;
+    return Response.json([]);
+  };
+
+  const request = new Request("https://api.example/api/giveaway/draw", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      Authorization: `Bearer ${"a".repeat(64)}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ giveawaySessionId: "not-a-uuid" }),
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_REQUEST");
+  assert.equal(databaseCalls, 0);
+});
