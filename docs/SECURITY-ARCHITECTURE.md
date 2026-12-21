@@ -33,10 +33,6 @@ Wynik jest wybierany po stronie serwera przez funkcję SQL `draw_giveaway_winner
 
 Lista uczestników może być synchronizowana, gdy losowanie ma status open. Po pierwszym losowaniu lista jest blokowana. Kolejne losowania mogą wybierać następnych zwycięzców zgodnie z ustawieniem no-repeat.
 
-## Overlay OBS
-
-Overlay otrzymuje osobny losowy token tylko do odczytu, przypisany do jednego losowania. W bazie przechowywany jest wyłącznie skrót tokenu. Token nie pozwala na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją. Token wygasa po 180 dniach; właściciel może wcześniej unieważnić wszystkie aktywne linki do danego losowania.
-
 ## Ochrona żądań i limity
 
 Worker sprawdza dokładne `Origin` skonfigurowane jako `ALLOWED_ORIGIN` dla wszystkich żądań POST do `/api/*`. Endpointy POST (poza tworzeniem sesji, które nie wysyła payloadu) akceptują wyłącznie media type `application/json`, opcjonalnie z poprawnymi parametrami. Żądania POST są ograniczone do 256 KiB przed parsowaniem.
@@ -52,9 +48,9 @@ Przed publicznym uruchomieniem należy:
 1. ustawić `ALLOWED_ORIGIN` na dokładny, produkcyjny adres frontendu (obecna wartość w pliku konfiguracyjnym to localhost);
 2. sprawdzić limity i zużycie quota YouTube;
 3. przetestować izolację danych pomiędzy dwiema niezależnymi sesjami;
-4. przetestować wygasanie i unieważnianie tokenów;
+4. przetestować wygasanie sesji;
 5. sprawdzić zachowanie przy błędach Supabase i YouTube;
-6. zweryfikować sekrety i historię commitów repozytorium.
+5. zweryfikować sekrety i historię commitów repozytorium.
 
 ## Testy regresji i wdrożenie
 
@@ -69,5 +65,6 @@ Wykonaj w Supabase wszystkie migracje w kolejności:
 2. `20261221000002_atomic_giveaway_draw.sql`
 3. `20261221000003_atomic_entry_sync.sql`
 4. `20261221000004_atomic_entry_clear.sql`
+5. `20261221000005_remove_obs_overlay.sql` — usuwa pozostałości starej nakładki OBS.
 
 Szczegóły konfiguracji: [SUPABASE_SETUP.md](SUPABASE_SETUP.md) i [YOUTUBE_API_SETUP.md](YOUTUBE_API_SETUP.md).
