@@ -79,3 +79,23 @@ test("API write endpoints reject untrusted and missing origins before processing
     assert.equal((await response.json()).error, "ORIGIN_NOT_ALLOWED");
   }
 });
+
+
+test("API rejects JSON lookalike media types such as application/jsonp", async () => {
+  const request = new Request("https://api.example/api/overlay/revoke", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      Authorization: "Bearer " + "b".repeat(64),
+      "Content-Type": "application/jsonp",
+    },
+    body: "{}",
+  });
+  const response = await worker.fetch(request, {
+    ...env,
+    SUPABASE_URL: "https://database.example",
+    SUPABASE_SERVICE_ROLE_KEY: "service-secret",
+  });
+  assert.equal(response.status, 415);
+  assert.equal((await response.json()).error, "UNSUPPORTED_CONTENT_TYPE");
+});
