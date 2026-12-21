@@ -50,3 +50,15 @@
 @keyframes streamdraw-pulse{from{transform:scale(.88) rotate(-8deg);box-shadow:0 0 15px #8e78ff30}to{transform:scale(1.12) rotate(8deg);box-shadow:0 0 42px #8e78ff80}}
 @keyframes streamdraw-case{from{transform:translateY(4px) scale(.94)}to{transform:translateY(-5px) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.draw-stage.is-rolling .orbit-one,.draw-stage.is-rolling .orbit-two,.draw-stage.wheel-animation .draw-emblem,.draw-stage.case-animation .draw-emblem{animation:none}}
+
+
+/* Multiple winners and OBS winner history */
+.current-winners{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff12}
+.current-winner-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #ffffff0d;border-radius:7px;background:#ffffff05}
+.current-winner-row span,.obs-overlay-winner span{color:#b6a5ff;font-size:9px;font-weight:800}
+.current-winner-row strong{min-width:0;overflow:hidden;color:#e5e1f7;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.panel-footer button:disabled{opacity:.4;cursor:not-allowed}
+.obs-overlay-winners{display:grid;gap:7px;max-height:180px;margin:18px auto 0;overflow:auto;text-align:left}
+.obs-overlay-winner{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid #ffffff14;border-radius:9px;background:#ffffff08}
+.obs-overlay-winner strong{min-width:0;overflow:hidden;color:#f1efff;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:520px){.obs-overlay-winners{max-height:145px}.obs-overlay-winner{padding:8px 10px}.obs-overlay-winner strong{font-size:11px}}
