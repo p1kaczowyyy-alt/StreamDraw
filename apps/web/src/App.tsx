@@ -509,6 +509,8 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     <div className="obs-overlay-label"><Trophy size={15} /> {winner ? "ZWYCIĘZCA LOSOWANIA" : "LOSOWANIE NA ŻYWO"}</div>
     <h1>{winner?.displayName ?? (data?.giveaway.status === "open" ? "Losowanie trwa..." : "Oczekiwanie na wynik")}</h1>
     <p>{data?.giveaway.prize || "Nagroda"}</p>
+    {data?.winners && data.winners.length > 1 && <div className="obs-overlay-winners" aria-label="Lista zwycięzców">{data.winners.map((item) => <div className="obs-overlay-winner" key={item.drawOrder}><span>#{item.drawOrder}</span><strong>{item.displayName}</strong></div>)}</div>}
+    {data?.giveaway.status === "open" && !winner && <small>Losowanie trwa — wynik pojawi się automatycznie.</small>}
     {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł lub został unieważniony." : error === "INVALID_OVERLAY_TOKEN" ? "Nieprawidłowy link nakładki." : "Oczekiwanie na połączenie z serwerem..."}</small>}
     <div className="obs-overlay-footer"><span /> WYNIK AKTUALIZUJE SIĘ AUTOMATYCZNIE</div>
   </div></main>;
