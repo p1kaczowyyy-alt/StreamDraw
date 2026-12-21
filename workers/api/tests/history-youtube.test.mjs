@@ -356,3 +356,26 @@ test("stream disconnect rejects an invalid session ID before querying Supabase",
   assert.equal((await response.json()).error, "INVALID_REQUEST");
   assert.equal(calls, 0);
 });
+
+
+test("giveaway create rejects a whitespace-only keyword before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(request("/api/giveaway/create", {
+    method: "POST",
+    body: {
+      streamSessionId: "11111111-1111-4111-8111-111111111111",
+      prize: " Nagroda ",
+      keyword: "   ",
+      animation: "wheel",
+      durationSeconds: 8,
+      noRepeat: true,
+    },
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_REQUEST");
+  assert.equal(calls, 0);
+});
