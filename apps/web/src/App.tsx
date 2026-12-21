@@ -18,6 +18,8 @@ function DashboardApp() {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const seenChatMessageIds = useRef(new Set<string>());
+  const syncedParticipants = useRef(new Map<string, string>());
+  const syncedGiveawayId = useRef("");
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
@@ -145,6 +147,21 @@ function DashboardApp() {
     if (!autoScroll || !chatContainerRef.current) return;
     chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
   }, [chat, autoScroll]);
+
+  useEffect(() => {
+    if (giveawaySessionId || winner) return;
+    const normalizedKeyword = keyword.trim().toLocaleLowerCase();
+    setParticipants((previous) => {
+      let changed = false;
+      const next = previous.map((person) => {
+        const eligible = person.message.trim().toLocaleLowerCase() === normalizedKeyword;
+        if (eligible === person.eligible) return person;
+        changed = true;
+        return { ...person, eligible };
+      });
+      return changed ? next : previous;
+    });
+  }, [keyword, giveawaySessionId, winner]);
 
   const filteredParticipants = useMemo(() => participants.filter((person) => {
     const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
@@ -282,24 +299,38 @@ function DashboardApp() {
 
   async function syncGiveawayEntries(activeId: string, source: Participant[] = participants) {
     const entries = source.filter((person) => person.authorChannelId).map((person) => ({
-      channelId: person.authorChannelId,
+      channelId: person.authorChannelId!,
       displayName: person.name,
       message: person.message,
       eligible: person.eligible,
     }));
     for (let index = 0; index < entries.length; index += 200) {
-      await authorizedFetch("/api/giveaway/entries", {
-        giveawaySessionId: activeId,
-        entries: entries.slice(index, index + 200),
-      });
+      const batch = entries.slice(index, index + 200);
+      await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries: batch });
+      for (const entry of batch) {
+        syncedParticipants.current.set(entry.channelId, JSON.stringify([entry.displayName, entry.message, entry.eligible]));
+      }
     }
   }
 
   useEffect(() => {
     if (!giveawaySessionId || !sessionToken || !participants.length || winner) return;
-    void syncGiveawayEntries(giveawaySessionId).catch((error) => {
-      setNotice(error instanceof Error ? error.message : "Nie udało się zapisać uczestników.");
-    });
+    if (syncedGiveawayId.current !== giveawaySessionId) {
+      syncedGiveawayId.current = giveawaySessionId;
+      syncedParticipants.current.clear();
+    }
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const changed = participants.filter((person) => {
+          if (!person.authorChannelId) return false;
+          return syncedParticipants.current.get(person.authorChannelId) !== JSON.stringify([person.name, person.message, person.eligible]);
+        });
+        if (!changed.length) return;
+        try { await syncGiveawayEntries(giveawaySessionId, changed); }
+        catch (error) { setNotice(error instanceof Error ? error.message : "Nie udało się zapisać uczestników."); }
+      })();
+    }, 700);
+    return () => window.clearTimeout(timer);
   }, [participants, giveawaySessionId, sessionToken, winner]);
 
   async function drawWinner() {
