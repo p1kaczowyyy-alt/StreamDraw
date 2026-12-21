@@ -47,3 +47,23 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify production Pages deployment
+        run: |
+          set -euo pipefail
+          site="https://streamdraw-p1kaczowyyy.pages.dev"
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error "$site/" -o /tmp/streamdraw-index.html; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "Production Pages site did not become available."
+              exit 1
+            fi
+            sleep 5
+          done
+          grep -q '<div id="root"></div>' /tmp/streamdraw-index.html
+          asset_path="$(grep -oE 'src="[^"]+\.js"' /tmp/streamdraw-index.html | head -n 1 | cut -d '"' -f 2)"
+          test -n "$asset_path"
+          curl --fail --silent --show-error "$site$asset_path" -o /dev/null
+          echo "Production HTML and JavaScript bundle are reachable."
