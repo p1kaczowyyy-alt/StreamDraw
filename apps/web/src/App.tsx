@@ -135,7 +135,7 @@ function DashboardApp() {
     const quote = (value: unknown) => {
       const raw = String(value ?? "");
       // Prevent spreadsheet formula injection from YouTube display names and chat messages.
-      const safe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     };
     const rows = [
