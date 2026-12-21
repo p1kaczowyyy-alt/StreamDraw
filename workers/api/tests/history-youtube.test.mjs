@@ -379,3 +379,34 @@ test("giveaway create rejects a whitespace-only keyword before database access",
   assert.equal((await response.json()).error, "INVALID_REQUEST");
   assert.equal(calls, 0);
 });
+
+
+test("history rejects malformed recovery keys before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(request("/api/history", {
+    authorization: "Bearer invalid-key",
+  }), env);
+
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "UNAUTHORIZED");
+  assert.equal(calls, 0);
+});
+
+test("history rejects requests without the configured frontend origin", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(new Request("https://api.example/api/history", {
+    headers: { Origin: "https://attacker.example", Authorization: "Bearer " + token },
+  }), env);
+
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "ORIGIN_NOT_ALLOWED");
+  assert.equal(calls, 0);
+});
