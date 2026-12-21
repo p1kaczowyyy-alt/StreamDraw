@@ -20,6 +20,7 @@ function DashboardApp() {
   const seenChatMessageIds = useRef(new Set<string>());
   const syncedParticipants = useRef(new Map<string, string>());
   const syncedGiveawayId = useRef("");
+  const participantSyncQueue = useRef<Promise<void>>(Promise.resolve());
   const historyRequestId = useRef(0);
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
@@ -344,19 +345,28 @@ function DashboardApp() {
   }, [connectedStream, keyword, winner]);
 
   async function syncGiveawayEntries(activeId: string, source: Participant[] = participants) {
-    const entries = source.filter((person) => person.authorChannelId).map((person) => ({
-      channelId: person.authorChannelId!,
-      displayName: person.name,
-      message: person.message,
-      eligible: person.eligible,
-    }));
-    for (let index = 0; index < entries.length; index += 200) {
-      const batch = entries.slice(index, index + 200);
-      await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries: batch });
-      for (const entry of batch) {
-        syncedParticipants.current.set(entry.channelId, JSON.stringify([entry.displayName, entry.message, entry.eligible]));
+    // Serialize writes so an older, slower batch cannot overwrite newer participant data.
+    const task = participantSyncQueue.current.then(async () => {
+      if (syncedGiveawayId.current !== activeId) {
+        syncedGiveawayId.current = activeId;
+        syncedParticipants.current.clear();
       }
-    }
+      const entries = source.filter((person) => person.authorChannelId).map((person) => ({
+        channelId: person.authorChannelId!,
+        displayName: person.name,
+        message: person.message,
+        eligible: person.eligible,
+      }));
+      for (let index = 0; index < entries.length; index += 200) {
+        const batch = entries.slice(index, index + 200);
+        await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries: batch });
+        for (const entry of batch) {
+          syncedParticipants.current.set(entry.channelId, JSON.stringify([entry.displayName, entry.message, entry.eligible]));
+        }
+      }
+    });
+    participantSyncQueue.current = task.catch(() => undefined);
+    await task;
   }
 
   useEffect(() => {
