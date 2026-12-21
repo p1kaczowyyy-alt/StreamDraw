@@ -744,6 +744,68 @@ export default {
       } catch { return json({ error: "OVERLAY_READ_FAILED" }, 502, origin, allowedOrigin); }
     }
 
+    if (url.pathname === "/api/giveaway/state" && request.method === "GET") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      const giveawayId = url.searchParams.get("giveawaySessionId") ?? "";
+      if (!UUID_PATTERN.test(giveawayId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      try {
+        const owner = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
+          expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1",
+        });
+        if (!owner[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const giveaways = await selectRows<{
+          id: string; stream_session_id: string; prize: string; keyword: string;
+          animation: string; duration_seconds: number; no_repeat: boolean; status: string;
+        }>(env, "giveaway_sessions", {
+          select: "id,stream_session_id,prize,keyword,animation,duration_seconds,no_repeat,status",
+          id: `eq.${giveawayId}`, limit: "1",
+        });
+        if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        const streams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id", id: `eq.${giveaways[0].stream_session_id}`,
+          streamer_session_id: `eq.${owner[0].id}`, limit: "1",
+        });
+        if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
+        const [entries, winners] = await Promise.all([
+          selectRows<{
+            youtube_author_channel_id: string; display_name: string; last_message: string;
+            eligible_at: string | null; first_seen_at: string;
+          }>(env, "giveaway_entries", {
+            select: "youtube_author_channel_id,display_name,last_message,eligible_at,first_seen_at",
+            giveaway_session_id: `eq.${giveawayId}`, order: "first_seen_at.asc", limit: "5000",
+          }),
+          selectRows<{
+            draw_order: number; drawn_at: string;
+            giveaway_entries: { display_name: string } | null;
+          }>(env, "giveaway_winners", {
+            select: "draw_order,drawn_at,giveaway_entries(display_name)",
+            giveaway_session_id: `eq.${giveawayId}`, order: "draw_order.asc", limit: "100",
+          }),
+        ]);
+        return json({
+          giveaway: giveaways[0],
+          entries: entries.map((entry) => ({
+            channelId: entry.youtube_author_channel_id,
+            displayName: entry.display_name,
+            message: entry.last_message,
+            eligible: entry.eligible_at !== null,
+            firstSeenAt: entry.first_seen_at,
+          })),
+          winners: winners.map((winner) => ({
+            displayName: winner.giveaway_entries?.display_name ?? "Usunięty użytkownik",
+            drawOrder: winner.draw_order,
+            drawnAt: winner.drawn_at,
+          })),
+        }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "GIVEAWAY_STATE_READ_FAILED", message: "Nie udało się przywrócić stanu losowania." }, 502, origin, allowedOrigin);
+      }
+    }
+
     if (url.pathname === "/api/history" && request.method === "GET") {
       if (!origin || origin !== allowedOrigin) {
         return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
