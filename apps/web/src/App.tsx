@@ -1,3 +1,4 @@
+import { escapeCsvCell } from "./csv.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
@@ -132,12 +133,7 @@ function DashboardApp() {
   function exportHistoryCsv(giveawayId: string) {
     const details = historyDetails[giveawayId];
     if (!details) return;
-    const quote = (value: unknown) => {
-      const raw = String(value ?? "");
-      // Prevent spreadsheet formula injection from YouTube display names and chat messages.
-      const safe = /^\s*[-=+@]/.test(raw) ? "'" + raw : raw;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    };
+    const quote = escapeCsvCell;
     const rows = [
       ["Typ", "Pozycja", "Nazwa", "Wiadomość", "Zakwalifikowany", "Data"],
       ...details.entries.map((entry) => ["Uczestnik", "", entry.displayName, entry.message, entry.eligible ? "Tak" : "Nie", entry.firstSeenAt]),
