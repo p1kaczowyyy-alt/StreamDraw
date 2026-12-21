@@ -401,7 +401,7 @@ function DashboardApp() {
       setWinner(null);
       setCurrentWinners([]);
       setOverlayUrl("");
-      setNotice("Przywrócono prywatną sesję i historię losowań. Połącz ponownie transmisję, aby wznowić odbieranie czatu.");
+      setNotice("Przywrócono prywatną sesję. Sprawdzam zapisany stan transmisji i losowania…");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się przywrócić sesji.");
     } finally {
