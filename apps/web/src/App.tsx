@@ -25,6 +25,7 @@ function DashboardApp() {
   const participantSyncQueue = useRef<Promise<void>>(Promise.resolve());
   const drawingLock = useRef(false);
   const connectionLock = useRef(false);
+  const disconnectLock = useRef(false);
   const participantSyncGeneration = useRef(0);
   const clearingGiveawayId = useRef("");
   const historyRequestId = useRef(0);
@@ -44,6 +45,7 @@ function DashboardApp() {
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [chatPolling, setChatPolling] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "eligible" | "other">("all");
@@ -617,14 +619,21 @@ function DashboardApp() {
   }
 
   async function disconnectStream() {
-    if (!connectedStream) return;
+    if (!connectedStream || disconnectLock.current) return;
+    disconnectLock.current = true;
+    setDisconnecting(true);
     try {
       await authorizedFetch("/api/stream/disconnect", { streamSessionId: connectedStream.streamSessionId });
       setConnectedStream(null);
       setChat([]);
+      setChatPolling(false);
       setNotice("Transmisja została rozłączona i zapisano to w historii.");
+      await loadHistory(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się rozłączyć transmisji.");
+    } finally {
+      disconnectLock.current = false;
+      setDisconnecting(false);
     }
   }
   async function copyOverlayLink() {
@@ -702,7 +711,7 @@ function DashboardApp() {
         <header className="dashboard-header">
           <div className="breadcrumbs"><span>Workspace</span><span>/</span><strong>Panel losowania</strong></div>
           <div className="header-actions">
-            <span className="demo-pill"><i /> {connectedStream ? "POŁĄCZONO" : "GOTOWY"}</span>
+            <span className="demo-pill"><i /> {connectedStream ? (chatPolling ? "CZAT AKTYWNY" : "POŁĄCZONO") : "GOTOWY"}</span>
             <button className="icon-button" aria-label="Pomoc" onClick={() => setNotice("Wklej link do trwającej transmisji YouTube z włączonym czatem. StreamDraw automatycznie pobierze wiadomości.")}><CircleHelp size={17} /></button>
             <div className="profile-chip"><span className="profile-avatar">P</span><span>Streamer</span><ChevronDown size={13} /></div>
           </div>
@@ -747,7 +756,7 @@ function DashboardApp() {
                   <span className={person.eligible ? "eligible-tag" : "not-eligible-tag"}>{person.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span>
                   <span className="participant-time">{person.time}</span>
                 </div>)}
-                {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
+                {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>{participants.length === 0 ? "Brak uczestników" : "Brak wyników"}</strong><span>{participants.length === 0 ? (connectedStream ? "Gdy ktoś wpisze słowo kluczowe na czacie, pojawi się tutaj." : "Połącz transmisję YouTube, aby zacząć zbierać uczestników.") : "Spróbuj zmienić wyszukiwanie lub filtr."}</span></div>}
               </div>
               <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
@@ -789,7 +798,7 @@ function DashboardApp() {
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
                 {chat.length === 0 && <div className="empty-state"><MessageCircle size={23} /><strong>{connectedStream ? "Czekam na wiadomości" : "Czat jest offline"}</strong><span>{connectedStream ? "Nowe wiadomości z transmisji pojawią się tutaj." : "Połącz transmisję YouTube, aby wyświetlić czat."}</span></div>}
               </div>
-              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => void disconnectStream()} disabled={!connectedStream}><X size={13} /> Rozłącz</button></div>
+              <div className="chat-controls"><label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> Automatyczne przewijanie</label><button onClick={() => void disconnectStream()} disabled={!connectedStream || disconnecting}><X size={13} /> {disconnecting ? "Rozłączanie..." : "Rozłącz"}</button></div>
             </section>
           </div>
 
