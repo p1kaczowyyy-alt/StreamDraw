@@ -100,7 +100,7 @@ function DashboardApp() {
       setNotice("To losowanie nie ma zapisanych zwycięzców.");
       return;
     }
-    const names = details.winners
+    const names = [...details.winners]
       .sort((a, b) => a.drawOrder - b.drawOrder)
       .map((item) => item.drawOrder + ". " + item.displayName)
       .join("\\n");
@@ -127,7 +127,7 @@ function DashboardApp() {
     anchor.href = url;
     anchor.download = "streamdraw-" + giveawayId + ".csv";
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice("Wyeksportowano uczestników i zwycięzców do pliku CSV.");
   }
 
