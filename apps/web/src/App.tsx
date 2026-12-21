@@ -228,9 +228,12 @@ function DashboardApp() {
         setGiveawaySessionId(activeId);
       }
       await syncGiveawayEntries(activeId);
-      const result = await authorizedFetch("/api/giveaway/draw", { giveawaySessionId: activeId }) as {
-        winner: { display_name: string; draw_order: number };
-      };
+      const [result] = await Promise.all([
+        authorizedFetch("/api/giveaway/draw", { giveawaySessionId: activeId }) as Promise<{
+          winner: { display_name: string; draw_order: number };
+        }>,
+        new Promise((resolve) => window.setTimeout(resolve, Number(duration) * 1000)),
+      ]);
       setWinner(result.winner);
       setNotice("Zwycięzca: " + result.winner.display_name);
       await loadHistory();
@@ -370,7 +373,7 @@ function DashboardApp() {
               </div>
               <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
-                <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
+                <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
                 <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => { void navigator.clipboard.writeText(overlayUrl); setNotice("Skopiowano link nakładki OBS."); }}><Copy size={14} /> Kopiuj</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
