@@ -8,6 +8,8 @@ interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -368,7 +370,7 @@ export default {
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
       let body: { streamSessionId?: unknown; prize?: unknown; keyword?: unknown; animation?: unknown; durationSeconds?: unknown; noRepeat?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
-      if (typeof body.streamSessionId !== "string" ||
+      if (typeof body.streamSessionId !== "string" || !UUID_PATTERN.test(body.streamSessionId) ||
           typeof body.prize !== "string" || body.prize.length > 80 ||
           typeof body.keyword !== "string" || body.keyword.length < 1 || body.keyword.length > 24 ||
           !["wheel", "case"].includes(String(body.animation)) ||
@@ -405,7 +407,8 @@ export default {
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
       let body: { giveawaySessionId?: unknown; entries?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
-      if (typeof body.giveawaySessionId !== "string" || !Array.isArray(body.entries) || body.entries.length > 200) {
+      if (typeof body.giveawaySessionId !== "string" || !UUID_PATTERN.test(body.giveawaySessionId) ||
+          !Array.isArray(body.entries) || body.entries.length > 200) {
         return json({ error: "INVALID_REQUEST", message: "Nieprawidłowa lista uczestników." }, 400, origin, allowedOrigin);
       }
       const entries = body.entries as Array<{ channelId?: unknown; displayName?: unknown; message?: unknown; eligible?: unknown }>;
@@ -460,7 +463,7 @@ export default {
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
       let body: { giveawaySessionId?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
-      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      if (typeof body.giveawaySessionId !== "string" || !UUID_PATTERN.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
       try {
         const owner = await selectRows<{ id: string }>(env, "streamer_sessions", {
           select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
