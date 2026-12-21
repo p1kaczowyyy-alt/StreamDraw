@@ -882,23 +882,54 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     if (!token) { setError("Brak tokenu nakładki."); return; }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let activeController: AbortController | null = null;
     const refresh = async () => {
+      if (stopped) return;
+      if (document.visibilityState === "hidden") {
+        timer = setTimeout(refresh, 5000);
+        return;
+      }
+      const controller = new AbortController();
+      activeController = controller;
+      const timeout = setTimeout(() => controller.abort(), 10000);
       let retryDelay = 5000;
       let terminalError = false;
       try {
-        const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token));
+        const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token), { signal: controller.signal });
+        clearTimeout(timeout);
         const result = await response.json() as typeof data & { error?: string };
         if (!response.ok) throw new Error(result.error ?? "Nie udało się pobrać danych.");
         if (!stopped) { setData(result); setError(""); }
       } catch (reason) {
+        clearTimeout(timeout);
+        if (stopped) return;
+        if (document.visibilityState === "hidden") {
+          timer = setTimeout(refresh, 5000);
+          return;
+        }
         retryDelay = 15000;
         terminalError = reason instanceof Error && ["OVERLAY_EXPIRED", "INVALID_OVERLAY_TOKEN"].includes(reason.message);
-        if (!stopped) setError(reason instanceof Error ? reason.message : "Błąd nakładki.");
+        setError(controller.signal.aborted ? "Przekroczono czas oczekiwania na serwer." : reason instanceof Error ? reason.message : "Błąd nakładki.");
       }
       if (!stopped && !terminalError) timer = setTimeout(refresh, retryDelay);
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        if (timer) clearTimeout(timer);
+        activeController?.abort();
+      } else {
+        if (timer) clearTimeout(timer);
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     void refresh();
-    return () => { stopped = true; if (timer) clearTimeout(timer); };
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (timer) clearTimeout(timer);
+      activeController?.abort();
+    };
   }, [apiBaseUrl, token]);
   const winner = data?.winners?.[data.winners.length - 1];
   return <main className="obs-overlay"><div className="obs-overlay-card">
