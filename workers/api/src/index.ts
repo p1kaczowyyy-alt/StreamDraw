@@ -774,6 +774,7 @@ export default {
         const streams = await selectRows<{
           id: string;
           youtube_video_id: string;
+          youtube_live_chat_id: string;
           video_title: string;
           channel_title: string;
           connected_at: string;
@@ -795,7 +796,7 @@ export default {
             }>;
           }>;
         }>(env, "stream_sessions", {
-          select: "id,youtube_video_id,video_title,channel_title,connected_at,disconnected_at,giveaway_sessions(id,prize,keyword,animation,duration_seconds,status,created_at,completed_at,giveaway_winners(id,draw_order,drawn_at,giveaway_entries(display_name)))",
+          select: "id,youtube_video_id,youtube_live_chat_id,video_title,channel_title,connected_at,disconnected_at,giveaway_sessions(id,prize,keyword,animation,duration_seconds,status,created_at,completed_at,giveaway_winners(id,draw_order,drawn_at,giveaway_entries(display_name)))",
           streamer_session_id: `eq.${sessions[0].id}`,
           order: "connected_at.desc",
           limit: "100",
@@ -809,6 +810,7 @@ export default {
         const history = streams.map((stream) => ({
           id: stream.id,
           youtube_video_id: stream.youtube_video_id,
+          youtube_live_chat_id: stream.youtube_live_chat_id,
           video_title: stream.video_title,
           channel_title: stream.channel_title,
           connected_at: stream.connected_at,
