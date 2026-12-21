@@ -3,7 +3,7 @@ import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Play, Search, Settings2, ShieldCheck, Sparkles, Trophy,
-  Users, WandSparkles, Youtube
+  Users, WandSparkles, Youtube, MonitorPlay, Copy
 } from "lucide-react";
 
 type Participant = { name: string; message: string; time: string; eligible: boolean; color: string; authorChannelId?: string };
@@ -36,6 +36,8 @@ function App() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [notice, setNotice] = useState("");
   const [showKeyword, setShowKeyword] = useState(true);
+  const [overlayUrl, setOverlayUrl] = useState("");
+  const [creatingOverlay, setCreatingOverlay] = useState(false);
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
   const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
@@ -254,6 +256,18 @@ function App() {
     } finally { setDrawing(false); }
   }
 
+  async function createOverlayLink() {
+    if (!giveawaySessionId || creatingOverlay) return;
+    setCreatingOverlay(true);
+    try {
+      const result = await authorizedFetch("/api/overlay/create", { giveawaySessionId }) as { token: string };
+      const link = window.location.origin + "/overlay?token=" + encodeURIComponent(result.token);
+      setOverlayUrl(link);
+      setNotice("Link OBS utworzony. Traktuj go jak prywatny klucz dostępu.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Nie udało się utworzyć linku OBS."); }
+    finally { setCreatingOverlay(false); }
+  }
+
   function clearParticipants() {
     setParticipants([]);
     setNotice("Lista uczestników została wyczyszczona.");
@@ -365,7 +379,7 @@ function App() {
               <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className="draw-stage"><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{prize || "Twoja nagroda"}</strong><span>{animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki"} • {duration}s</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button>{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => { void navigator.clipboard.writeText(overlayUrl); setNotice("Skopiowano link nakładki OBS."); }}><Copy size={14} /> Kopiuj</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
                 <p className="draw-security"><ShieldCheck size={13} /> W wersji produkcyjnej wynik będzie wybierany na serwerze.</p>
               </div>
             </section>
@@ -393,6 +407,38 @@ function App() {
       </section>
     </main>
   );
+}
+
+
+function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
+  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+  const [data, setData] = useState<{ giveaway: { prize: string; status: string; animation: string }; winners: Array<{ displayName: string; drawOrder: number }> } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!token) { setError("Brak tokenu nakładki."); return; }
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = async () => {
+      try {
+        const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token));
+        const result = await response.json() as typeof data & { error?: string };
+        if (!response.ok) throw new Error(result.error ?? "Nie udało się pobrać danych.");
+        if (!stopped) { setData(result); setError(""); }
+      } catch (reason) { if (!stopped) setError(reason instanceof Error ? reason.message : "Błąd nakładki."); }
+      if (!stopped) timer = setTimeout(refresh, 3000);
+    };
+    void refresh();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [apiBaseUrl, token]);
+  const winner = data?.winners?.[data.winners.length - 1];
+  return <main className="obs-overlay"><div className="obs-overlay-card">
+    <div className="obs-overlay-brand"><span className="brand-mark"><Sparkles size={16} /></span> stream<span>draw</span></div>
+    <div className="obs-overlay-label"><Trophy size={15} /> {winner ? "ZWYCIĘZCA LOSOWANIA" : "LOSOWANIE NA ŻYWO"}</div>
+    <h1>{winner?.displayName ?? (data?.giveaway.status === "open" ? "Losowanie trwa..." : "Oczekiwanie na wynik")}</h1>
+    <p>{data?.giveaway.prize || "Nagroda"}</p>
+    {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł." : "Oczekiwanie na połączenie z serwerem..."}</small>}
+    <div className="obs-overlay-footer"><span /> WYNIK AKTUALIZUJE SIĘ AUTOMATYCZNIE</div>
+  </div></main>;
 }
 
 export default App;
