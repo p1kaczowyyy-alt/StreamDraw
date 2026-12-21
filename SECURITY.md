@@ -9,11 +9,10 @@ Bezpieczeństwo StreamDraw jest wymaganiem projektowym od pierwszego etapu.
 3. Frontend nie jest zaufany. Walidacja w przeglądarce służy wygodzie, a backend zawsze powtarza walidację.
 4. Dostęp do historii i danych losowań musi być sprawdzany po stronie serwera.
 5. Baza danych musi mieć włączone RLS dla tabel dostępnych przez Supabase API.
-6. Tokeny overlay OBS mają wyłącznie uprawnienia do odczytu danych konkretnego losowania.
-7. Losowanie zwycięzcy odbywa się po stronie backendu z użyciem kryptograficznie bezpiecznego generatora losowego.
-8. Nie logujemy kluczy API, tokenów, sekretów odzyskiwania ani pełnych danych autoryzacyjnych.
-9. Każdy publiczny endpoint musi mieć limity, walidację danych wejściowych i kontrolę nadużyć.
-10. Eksporty CSV muszą neutralizować wartości zaczynające się od znaków interpretowanych przez arkusze kalkulacyjne jako formuły.
+6. Losowanie zwycięzcy odbywa się po stronie backendu z użyciem kryptograficznie bezpiecznego generatora losowego.
+7. Nie logujemy kluczy API, tokenów, sekretów odzyskiwania ani pełnych danych autoryzacyjnych.
+8. Każdy publiczny endpoint musi mieć limity, walidację danych wejściowych i kontrolę nadużyć.
+9. Eksporty CSV muszą neutralizować wartości zaczynające się od znaków interpretowanych przez arkusze kalkulacyjne jako formuły.
 
 ## Sekrety
 
