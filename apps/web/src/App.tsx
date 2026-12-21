@@ -398,7 +398,7 @@ function DashboardApp() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let activeController: AbortController | null = null;
-    const isDocumentHidden = () => isDocumentHidden();
+    const isDocumentHidden = () => document.visibilityState === "hidden";
     let pageToken: string | null = null;
     let retryAttempt = 0;
     let pageTokenResetUsed = false;
@@ -884,7 +884,7 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let activeController: AbortController | null = null;
-    const isDocumentHidden = () => isDocumentHidden();
+    const isDocumentHidden = () => document.visibilityState === "hidden";
     const refresh = async () => {
       if (stopped) return;
       if (isDocumentHidden()) {
