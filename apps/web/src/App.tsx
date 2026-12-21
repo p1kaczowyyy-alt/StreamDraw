@@ -330,7 +330,7 @@ function App() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
               </div>
-              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Lista demonstracyjna"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setParticipants(initialParticipants); setQuery(""); setFilter("all"); }}>Przywróć</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Lista demonstracyjna"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
