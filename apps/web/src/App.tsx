@@ -426,6 +426,7 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
       let retryDelay = 5000;
+      let terminalError = false;
       try {
         const response = await fetch(apiBaseUrl + "/api/overlay?token=" + encodeURIComponent(token));
         const result = await response.json() as typeof data & { error?: string };
@@ -433,9 +434,10 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
         if (!stopped) { setData(result); setError(""); }
       } catch (reason) {
         retryDelay = 15000;
+        terminalError = reason instanceof Error && ["OVERLAY_EXPIRED", "INVALID_OVERLAY_TOKEN"].includes(reason.message);
         if (!stopped) setError(reason instanceof Error ? reason.message : "Błąd nakładki.");
       }
-      if (!stopped) timer = setTimeout(refresh, retryDelay);
+      if (!stopped && !terminalError) timer = setTimeout(refresh, retryDelay);
     };
     void refresh();
     return () => { stopped = true; if (timer) clearTimeout(timer); };
@@ -446,7 +448,7 @@ function OverlayPage({ apiBaseUrl }: { apiBaseUrl: string }) {
     <div className="obs-overlay-label"><Trophy size={15} /> {winner ? "ZWYCIĘZCA LOSOWANIA" : "LOSOWANIE NA ŻYWO"}</div>
     <h1>{winner?.displayName ?? (data?.giveaway.status === "open" ? "Losowanie trwa..." : "Oczekiwanie na wynik")}</h1>
     <p>{data?.giveaway.prize || "Nagroda"}</p>
-    {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł." : "Oczekiwanie na połączenie z serwerem..."}</small>}
+    {error && <small>{error === "OVERLAY_EXPIRED" ? "Link nakładki wygasł lub został unieważniony." : error === "INVALID_OVERLAY_TOKEN" ? "Nieprawidłowy link nakładki." : "Oczekiwanie na połączenie z serwerem..."}</small>}
     <div className="obs-overlay-footer"><span /> WYNIK AKTUALIZUJE SIĘ AUTOMATYCZNIE</div>
   </div></main>;
 }
