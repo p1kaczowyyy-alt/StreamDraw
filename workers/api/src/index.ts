@@ -720,37 +720,62 @@ export default {
           return json({ error: "SESSION_EXPIRED", message: "Sesja wygasła lub została unieważniona." }, 401, origin, allowedOrigin);
         }
 
-        const streams = await selectRows<Record<string, unknown>>(env, "stream_sessions", {
-          select: "id,youtube_video_id,video_title,channel_title,connected_at,disconnected_at",
+        const streams = await selectRows<{
+          id: string;
+          youtube_video_id: string;
+          video_title: string;
+          channel_title: string;
+          connected_at: string;
+          disconnected_at: string | null;
+          giveaway_sessions: Array<{
+            id: string;
+            prize: string;
+            keyword: string;
+            animation: string;
+            duration_seconds: number;
+            status: string;
+            created_at: string;
+            completed_at: string | null;
+            giveaway_winners: Array<{
+              id: string;
+              draw_order: number;
+              drawn_at: string;
+              giveaway_entries: { display_name: string } | null;
+            }>;
+          }>;
+        }>(env, "stream_sessions", {
+          select: "id,youtube_video_id,video_title,channel_title,connected_at,disconnected_at,giveaway_sessions(id,prize,keyword,animation,duration_seconds,status,created_at,completed_at,giveaway_winners(id,draw_order,drawn_at,giveaway_entries(display_name)))",
           streamer_session_id: `eq.${sessions[0].id}`,
           order: "connected_at.desc",
           limit: "100",
         });
-        const history = await Promise.all(streams.map(async (stream) => {
-          const giveaways = await selectRows<Record<string, unknown>>(env, "giveaway_sessions", {
-            select: "id,prize,keyword,animation,duration_seconds,status,created_at,completed_at",
-            stream_session_id: `eq.${String(stream.id)}`,
-            order: "created_at.desc",
-            limit: "100",
-          });
-          const giveawaysWithWinners = await Promise.all(giveaways.map(async (giveaway) => {
-            const winnerRows = await selectRows<{ id: string; entry_id: string; draw_order: number; drawn_at: string }>(env, "giveaway_winners", {
-              select: "id,entry_id,draw_order,drawn_at",
-              giveaway_session_id: `eq.${String(giveaway.id)}`,
-              order: "draw_order.asc",
-              limit: "100",
-            });
-            const winners = await Promise.all(winnerRows.map(async (winner) => {
-              const entries = await selectRows<{ display_name: string }>(env, "giveaway_entries", {
-                select: "display_name",
-                id: `eq.${winner.entry_id}`,
-                limit: "1",
-              });
-              return { id: winner.id, display_name: entries[0]?.display_name ?? "Usunięty użytkownik", draw_order: winner.draw_order, drawn_at: winner.drawn_at };
-            }));
-            return { ...giveaway, winners };
-          }));
-          return { ...stream, giveaways: giveawaysWithWinners };
+        const history = streams.map((stream) => ({
+          id: stream.id,
+          youtube_video_id: stream.youtube_video_id,
+          video_title: stream.video_title,
+          channel_title: stream.channel_title,
+          connected_at: stream.connected_at,
+          disconnected_at: stream.disconnected_at,
+          giveaways: stream.giveaway_sessions
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            .map((giveaway) => ({
+              id: giveaway.id,
+              prize: giveaway.prize,
+              keyword: giveaway.keyword,
+              animation: giveaway.animation,
+              duration_seconds: giveaway.duration_seconds,
+              status: giveaway.status,
+              created_at: giveaway.created_at,
+              completed_at: giveaway.completed_at,
+              winners: giveaway.giveaway_winners
+                .sort((a, b) => a.draw_order - b.draw_order)
+                .map((winner) => ({
+                  id: winner.id,
+                  display_name: winner.giveaway_entries?.display_name ?? "Usunięty użytkownik",
+                  draw_order: winner.draw_order,
+                  drawn_at: winner.drawn_at,
+                })),
+            })),
         }));
         return json({ history }, 200, origin, allowedOrigin);
       } catch {
