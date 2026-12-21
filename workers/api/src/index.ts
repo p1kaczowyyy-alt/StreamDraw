@@ -87,12 +87,17 @@ async function resolveYouTubeLive(rawUrl: string, apiKey: string): Promise<Respo
     return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
   }
 
-  const payload = await response.json() as {
+  let payload: {
     items?: Array<{
       snippet?: { title?: string; channelTitle?: string; liveBroadcastContent?: string };
       liveStreamingDetails?: { activeLiveChatId?: string };
     }>;
   };
+  try {
+    payload = await response.json() as typeof payload;
+  } catch {
+    return { status: 502, body: { error: "YOUTUBE_INVALID_RESPONSE", message: "YouTube zwróciło nieprawidłową odpowiedź. Spróbuj ponownie." } };
+  }
   const video = payload.items?.[0];
 
   if (!video) {
@@ -162,7 +167,7 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
     return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
   }
 
-  const payload = await response.json() as {
+  let payload: {
     nextPageToken?: string;
     pollingIntervalMillis?: number;
     items?: Array<{
@@ -182,6 +187,11 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
       };
     }>;
   };
+  try {
+    payload = await response.json() as typeof payload;
+  } catch {
+    return { status: 502, body: { error: "YOUTUBE_INVALID_RESPONSE", message: "Nie udało się odczytać odpowiedzi czatu YouTube." } };
+  }
 
   const messages: ChatMessagePayload[] = (payload.items ?? [])
     .filter((item) => item.snippet?.type === "textMessageEvent" && item.authorDetails?.channelId && item.id)
