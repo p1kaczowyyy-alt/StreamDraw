@@ -2,61 +2,55 @@
 
 ## Granica zaufania
 
-Przeglądarka użytkownika jest środowiskiem niezaufanym. Użytkownik może zmienić JavaScript, stan aplikacji, identyfikatory, parametry żądań i wywołać endpoint poza interfejsem. Ukrycie przycisku lub pola nie jest zabezpieczeniem.
+Przeglądarka jest środowiskiem niezaufanym. Użytkownik może zmienić JavaScript, stan aplikacji, identyfikatory i parametry żądań. Ukrycie przycisku lub pola nie jest zabezpieczeniem.
 
-## Co może być publiczne
+## Sekrety i dane
 
-- Kod frontendowy i jego konfiguracja publiczna.
-- Publiczne identyfikatory losowań, które nie dają prawa do modyfikacji ani odczytu prywatnych danych.
-- Dane czatu i uczestników, które są potrzebne do wyświetlenia aktywnego losowania.
+Wyłącznie po stronie Cloudflare Worker pozostają:
+- klucz YouTube Data API,
+- klucz Supabase service-role,
+- weryfikacja tokenów sesji i uprawnień,
+- operacje zapisu i odczytu historii,
+- ostateczny wybór zwycięzcy.
 
-## Co musi pozostać po stronie serwera
+Supabase ma włączone RLS dla tabel StreamDraw, a role przeglądarkowe nie otrzymują uprawnień do tych tabel. Worker komunikuje się z bazą przez service-role. Klucza service-role nigdy nie wolno umieszczać w frontendzie.
 
-- Klucz YouTube Data API.
-- Supabase service-role key i inne klucze administracyjne.
-- Prywatne tokeny sesji, odzyskiwania i zarządzania losowaniem.
-- Decyzja o tym, kto może odczytać, zmienić lub usunąć historię.
-- Ostateczna lista uprawnionych uczestników i wynik losowania.
-- Generowanie zwycięzcy i egzekwowanie reguły braku powtórzeń.
+## Sesje anonimowe
 
-## Model dostępu
+Logowanie nie jest wymagane. Po utworzeniu sesji backend zwraca losowy sekret o wysokiej entropii. Baza przechowuje tylko jego skrót SHA-256. Frontend przechowuje token w localStorage i wysyła go w nagłówku Authorization. Sesja wygasa po 90 dniach.
 
-1. Publiczny frontend wysyła żądanie do backendu.
-2. Backend waliduje format, rozmiar i znaczenie danych wejściowych.
-3. Backend sprawdza uprawnienia na podstawie sekretu sesji lub tokenu o ograniczonym zakresie.
-4. Backend wykonuje operację i zwraca tylko dane potrzebne danemu widokowi.
-5. Każda operacja modyfikująca jest autoryzowana niezależnie — nie ufamy wcześniejszemu sprawdzeniu w interfejsie.
-
-## Sesje bez kont
-
-Brak logowania nie oznacza braku autoryzacji. Sesja streamera będzie miała losowy, nieprzewidywalny sekret o wysokiej entropii. Sam publiczny identyfikator sesji nie może wystarczyć do zarządzania nią. Sekret nie może być umieszczany w publicznym kodzie ani w zwykłych logach.
-
-## Supabase
-
-- RLS będzie włączone dla tabel dostępnych z klienta.
-- Polityki będą domyślnie blokować dostęp i dopuszczać tylko jawnie określone operacje.
-- Klucz service-role będzie używany wyłącznie przez backend.
-- Nie będziemy polegać wyłącznie na ukryciu tabel lub przycisków w UI.
+Token sesji daje dostęp do historii i operacji należących do danej sesji. Każdy endpoint sprawdza właściciela zasobu niezależnie. Użytkownik nie może uzyskać dostępu do cudzej transmisji przez samo podanie jej identyfikatora.
 
 ## YouTube
 
-Żądania do YouTube API wykonuje backend. Klucz API będzie przechowywany jako secret Cloudflare Worker. Backend ograniczy częstotliwość żądań, sprawdzi poprawność identyfikatora transmisji i obsłuży błędy limitów.
+Żądania YouTube Data API wykonuje backend. Klucz API jest sekretem Workera. Endpointy resolve i chat wymagają aktywnej sesji StreamDraw, a pobranie czatu sprawdza, czy liveChatId należy do transmisji zapisanej w tej sesji.
+
+YouTube quota jest ograniczona. Częstotliwość odpytywania czatu musi respektować pollingIntervalMillis zwracany przez API.
 
 ## Losowanie
 
-Wynik jest wybierany na backendzie. Animacja koła lub skrzynki jest wyłącznie prezentacją wyniku i nie wpływa na wybór zwycięzcy. Ponowne losowanie i zakaz powtórnych zwycięzców będą egzekwowane po stronie serwera.
+Wynik jest wybierany po stronie serwera przez funkcję SQL `draw_giveaway_winner`. Funkcja blokuje rekord losowania na czas operacji i zapisuje zwycięzcę atomowo. Reguła no-repeat jest egzekwowana po stronie bazy. Animacja w przeglądarce jest wyłącznie prezentacją i nie wpływa na wynik.
+
+Lista uczestników może być synchronizowana, gdy losowanie ma status open. Po pierwszym losowaniu lista jest blokowana. Kolejne losowania mogą wybierać następnych zwycięzców zgodnie z ustawieniem no-repeat.
 
 ## Overlay OBS
 
-Overlay otrzyma osobny token tylko do odczytu, ograniczony do jednego losowania. Token nie będzie pozwalał na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją.
+Overlay otrzymuje osobny losowy token tylko do odczytu, przypisany do jednego losowania. W bazie przechowywany jest wyłącznie skrót tokenu. Token nie pozwala na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją. Token wygasa po 180 dniach.
 
-## Przed publikacją
+## Ograniczenia przed publicznym startem
 
-Przed wdrożeniem produkcyjnym wymagane są testy dostępu między sesjami, testy manipulowania żądaniami, kontrola RLS, limity zapytań, weryfikacja CORS i przegląd sekretów w historii Git.
+Aktualna implementacja nie ma kompletnego rate limitingu ani monitoringu nadużyć. CORS ogranicza przeglądarkowe źródła, ale nie jest uwierzytelnianiem i może być pominięty przez klienta HTTP. Przed publicznym uruchomieniem należy:
+1. skonfigurować limity Cloudflare dla endpointów sesji, YouTube i losowań;
+2. sprawdzić limity i zużycie quota YouTube;
+3. przetestować izolację danych pomiędzy dwiema niezależnymi sesjami;
+4. przetestować wygasanie i unieważnianie tokenów;
+5. sprawdzić zachowanie przy błędach Supabase i YouTube;
+6. zweryfikować sekrety i historię commitów repozytorium.
 
+## Migracje
 
-## Stan implementacji sesji (2026-12-20)
+Wykonaj w Supabase obie migracje w kolejności:
+1. `20261220000001_initial_history_schema.sql`
+2. `20261221000002_atomic_giveaway_draw.sql`
 
-Schemat SQL dla sesji anonimowych, transmisji, losowań, wpisów, zwycięzców i tokenów OBS znajduje się w `supabase/migrations/20261220000001_initial_history_schema.sql`. RLS jest włączone, a role przeglądarkowe nie otrzymują uprawnień do tych tabel. Endpointy backendowe do sesji i historii nie są jeszcze wdrożone — sama migracja nie oznacza, że historia działa w panelu.
-
-Przed wdrożeniem należy dodać walidację tokenów na backendzie, limity prób, limity rozmiaru żądań i testy izolacji. Preferowane jest `HttpOnly; Secure; SameSite` cookie na wspólnej domenie aplikacji i API. Nie należy przechowywać sekretu sesji w `localStorage`.
+Szczegóły konfiguracji: [SUPABASE_SETUP.md](SUPABASE_SETUP.md) i [YOUTUBE_API_SETUP.md](YOUTUBE_API_SETUP.md).
