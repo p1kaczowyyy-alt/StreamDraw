@@ -73,3 +73,22 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - Wykonać testy end-to-end na prawdziwej transmisji, w tym ponowne połączenie po odświeżeniu strony, kolejne losowania i unieważnienie nakładki OBS.
 
 Szczegóły konfiguracji znajdują się w katalogu `docs`.
+
+## Test produkcyjny
+
+Po wdrożeniu Workera ustaw adres API i dokładny origin frontendu. Test sprawdza endpoint `/health`, wymagane nagłówki bezpieczeństwa, poprawny preflight CORS dla frontendu oraz odrzucanie obcego originu. Nie tworzy sesji, nie zapisuje danych i nie zużywa quota YouTube.
+
+PowerShell:
+
+```powershell
+$env:STREAMDRAW_API_URL = "https://twoj-worker.twoje-konto.workers.dev"
+$env:STREAMDRAW_FRONTEND_ORIGIN = "https://twoja-strona.pages.dev"
+pnpm smoke:production
+```
+
+Aby uruchamiać test automatycznie po każdym wdrożeniu Workera, dodaj w GitHub → **Settings → Secrets and variables → Actions → Variables** dwie zmienne (to adresy publiczne, nie sekrety):
+
+- `STREAMDRAW_API_URL` — bazowy adres wdrożonego Workera.
+- `STREAMDRAW_FRONTEND_ORIGIN` — dokładny origin strony, bez ścieżki i końcowego ukośnika.
+
+Jeśli zmienne nie są ustawione, wdrożenie API nadal się wykona, ale krok smoke testu zostanie jawnie oznaczony jako pominięty. Test produkcyjny nie zastępuje testu na prawdziwej transmisji YouTube ani sprawdzenia konfiguracji Supabase.
