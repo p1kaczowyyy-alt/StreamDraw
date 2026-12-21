@@ -54,6 +54,7 @@
 
 /* Multiple winners and OBS winner history */
 .current-winners{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff12}
+.current-winners .draw-security button{display:inline-flex;align-items:center;gap:4px;margin-left:5px;padding:4px 7px;border:1px solid #ffffff18;border-radius:5px;background:#ffffff08;color:#c8baff;font-size:7px;cursor:pointer}
 .current-winner-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #ffffff0d;border-radius:7px;background:#ffffff05}
 .current-winner-row span,.obs-overlay-winner span{color:#b6a5ff;font-size:9px;font-weight:800}
 .current-winner-row strong{min-width:0;overflow:hidden;color:#e5e1f7;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
