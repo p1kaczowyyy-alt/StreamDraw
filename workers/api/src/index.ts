@@ -537,6 +537,46 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/api/overlay/create" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      let body: { giveawaySessionId?: unknown };
+      try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
+      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      try {
+        const owner = await selectRows<{ id: string }>(env, "streamer_sessions", { select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`, expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1" });
+        if (!owner[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const giveaways = await selectRows<{ id: string; stream_session_id: string }>(env, "giveaway_sessions", { select: "id,stream_session_id", id: `eq.${body.giveawaySessionId}`, limit: "1" });
+        if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        const streams = await selectRows<{ id: string }>(env, "stream_sessions", { select: "id", id: `eq.${giveaways[0].stream_session_id}`, streamer_session_id: `eq.${owner[0].id}`, limit: "1" });
+        if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
+        const overlayToken = createSecret();
+        await insertRow(env, "overlay_tokens", { giveaway_session_id: giveaways[0].id, token_hash: await hashSecret(overlayToken), expires_at: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString() });
+        return json({ token: overlayToken, expiresInDays: 180 }, 201, origin, allowedOrigin);
+      } catch { return json({ error: "OVERLAY_CREATE_FAILED", message: "Nie udało się utworzyć linku OBS." }, 502, origin, allowedOrigin); }
+    }
+
+    if (url.pathname === "/api/overlay" && request.method === "GET") {
+      const token = url.searchParams.get("token") ?? "";
+      if (!/^[a-f0-9]{64}$/.test(token)) return json({ error: "INVALID_OVERLAY_TOKEN" }, 401, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      try {
+        const overlayTokens = await selectRows<{ giveaway_session_id: string }>(env, "overlay_tokens", { select: "giveaway_session_id", token_hash: `eq.${await hashSecret(token)}`, expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1" });
+        if (!overlayTokens[0]) return json({ error: "OVERLAY_EXPIRED" }, 401, origin, allowedOrigin);
+        const giveaways = await selectRows<{ id: string; prize: string; status: string; animation: string }>(env, "giveaway_sessions", { select: "id,prize,status,animation", id: `eq.${overlayTokens[0].giveaway_session_id}`, limit: "1" });
+        if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
+        const winnerRows = await selectRows<{ entry_id: string; draw_order: number }>(env, "giveaway_winners", { select: "entry_id,draw_order", giveaway_session_id: `eq.${giveaways[0].id}`, order: "draw_order.asc", limit: "20" });
+        const winners = await Promise.all(winnerRows.map(async (winner) => {
+          const entries = await selectRows<{ display_name: string }>(env, "giveaway_entries", { select: "display_name", id: `eq.${winner.entry_id}`, limit: "1" });
+          return { displayName: entries[0]?.display_name ?? "Zwycięzca", drawOrder: winner.draw_order };
+        }));
+        return json({ giveaway: { prize: giveaways[0].prize, status: giveaways[0].status, animation: giveaways[0].animation }, winners }, 200, origin, allowedOrigin);
+      } catch { return json({ error: "OVERLAY_READ_FAILED" }, 502, origin, allowedOrigin); }
+    }
+
     if (url.pathname === "/api/history" && request.method === "GET") {
       if (!origin || origin !== allowedOrigin) {
         return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
