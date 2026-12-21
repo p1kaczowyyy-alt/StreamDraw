@@ -159,11 +159,17 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
     if (response.status === 400 && /page.?token.*(invalid|expired)|(invalid|expired).*page.?token/.test(upstreamError)) {
       return { status: 400, body: { error: "INVALID_PAGE_TOKEN", message: "Token stronicowania YouTube wygasł. Odświeżam pozycję czatu." } };
     }
-    if (response.status === 404 || /live.?chat.*(ended|disabled|not found)|(ended|disabled).*live.?chat/.test(upstreamError)) {
+    // YouTube can report a disabled/ended live chat as HTTP 403 with a
+    // structured reason. Treat those as terminal instead of retrying forever.
+    if (response.status === 404 || /livechat(ended|disabled|notfound|notenabled)/.test(upstreamError.replace(/[^a-z]/g, "")) ||
+        /live.?chat.*(ended|disabled|not found)|(ended|disabled).*live.?chat/.test(upstreamError)) {
       return { status: 410, body: { error: "LIVE_CHAT_ENDED", message: "Czat tej transmisji został zakończony lub wyłączony." } };
     }
+    if (response.status === 403 && /(quotaexceeded|ratelimitexceeded|userratelimitexceeded)/.test(upstreamError.replace(/[^a-z]/g, ""))) {
+      return { status: 429, body: { error: "YOUTUBE_QUOTA_EXCEEDED", message: "YouTube ograniczył zapytania do API. StreamDraw automatycznie spróbuje ponownie za chwilę." } };
+    }
     if (response.status === 403) {
-      return { status: 502, body: { error: "CHAT_UNAVAILABLE_OR_QUOTA", message: "YouTube nie pozwoliło odczytać czatu. Czat mógł zostać wyłączony albo osiągnięto limit API." } };
+      return { status: 502, body: { error: "CHAT_UNAVAILABLE_OR_QUOTA", message: "YouTube nie pozwoliło odczytać czatu. Sprawdź ustawienia transmisji i dostęp do API." } };
     }
     return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
   }
