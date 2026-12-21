@@ -71,13 +71,14 @@ function DashboardApp() {
     return data.sessionToken;
   }
 
-  async function authorizedFetch(path: string, body?: unknown, method = "POST") {
+  async function authorizedFetch(path: string, body?: unknown, method = "POST", signal?: AbortSignal) {
     const send = async (token: string) => {
       try {
         return await fetch(API_BASE_URL + path, {
           method,
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(signal ? { signal } : {}),
         });
       } catch {
         throw new Error("Nie można połączyć się z serwerem StreamDraw. Sprawdź internet i spróbuj ponownie.");
@@ -215,20 +216,25 @@ function DashboardApp() {
 
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let activeController: AbortController | null = null;
     let pageToken: string | null = null;
     let retryAttempt = 0;
     let pageTokenResetUsed = false;
     setChatPolling(true);
 
     const poll = async () => {
+      const controller = new AbortController();
+      activeController = controller;
+      const requestTimeout = setTimeout(() => controller.abort(), 25000);
       try {
-        const result = await authorizedFetch("/api/youtube/chat", { liveChatId: connectedStream.liveChatId, pageToken }) as {
+        const result = await authorizedFetch("/api/youtube/chat", { liveChatId: connectedStream.liveChatId, pageToken }, "POST", controller.signal) as {
           messages?: Array<{ id: string; authorChannelId: string; authorName: string; text: string; publishedAt: string }>;
           nextPageToken?: string | null;
           pollingIntervalMillis?: number;
           message?: string;
         };
 
+        clearTimeout(requestTimeout);
         if (stopped) return;
         pageToken = result.nextPageToken ?? pageToken;
         const incoming = result.messages ?? [];
@@ -289,8 +295,11 @@ function DashboardApp() {
         const delay = Math.min(Math.max(result.pollingIntervalMillis ?? 5000, 1000), 30000);
         timer = setTimeout(poll, delay);
       } catch (error) {
+        clearTimeout(requestTimeout);
         if (stopped) return;
-        const message = error instanceof Error ? error.message : "Nieznany błąd odczytu czatu.";
+        const message = controller.signal.aborted
+          ? "Przekroczono czas oczekiwania na odpowiedź czatu YouTube."
+          : error instanceof Error ? error.message : "Nieznany błąd odczytu czatu.";
         const sessionExpired = message.includes("Sesja wygasła") || message.includes("uwierzytelnić sesji");
         if (sessionExpired) {
           setNotice("Sesja wygasła. Połącz transmisję ponownie, aby utworzyć nową sesję.");
@@ -330,6 +339,7 @@ function DashboardApp() {
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      activeController?.abort();
     };
   }, [connectedStream, keyword, winner]);
 
