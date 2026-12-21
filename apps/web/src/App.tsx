@@ -68,7 +68,7 @@ function DashboardApp() {
     ...stream,
     giveaways: stream.giveaways.filter((giveaway) => {
       const term = historyQuery.trim().toLocaleLowerCase();
-      const matchesQuery = !term || [stream.video_title, stream.channel_title, giveaway.prize, ...(giveaway.winners ?? []).map((item) => item.display_name)]
+      const matchesQuery = !term || [stream.video_title, stream.channel_title, giveaway.prize, giveaway.keyword ?? "", ...(giveaway.winners ?? []).map((item) => item.display_name)]
         .some((value) => value.toLocaleLowerCase().includes(term));
       const matchesStatus = historyStatusFilter === "all" || giveaway.status === historyStatusFilter;
       return matchesQuery && matchesStatus;
@@ -327,7 +327,8 @@ function DashboardApp() {
   }, [keyword, giveawaySessionId, winner]);
 
   const filteredParticipants = useMemo(() => participants.filter((person) => {
-    const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const matchesQuery = !normalizedQuery || person.name.toLocaleLowerCase().includes(normalizedQuery) || person.message.toLocaleLowerCase().includes(normalizedQuery);
     const matchesFilter = filter === "all" || (filter === "eligible" ? person.eligible : !person.eligible);
     return matchesQuery && matchesFilter;
   }), [participants, query, filter]);
@@ -794,7 +795,7 @@ function DashboardApp() {
             <section className="panel-card chat-panel" id="czat">
               <div className="panel-heading"><div><h2><MessageCircle size={17} /> Czat YouTube</h2><p>Wiadomości z transmisji YouTube</p></div><span className="chat-live"><i /> {connectedStream ? (chatPolling ? "LIVE CHAT" : "ŁĄCZENIE") : "OFFLINE"}</span></div>
               <div className="chat-stream-info"><span className="youtube-small"><Youtube size={17} /></span><div><strong>{connectedStream?.title ?? "Brak aktywnej transmisji"}</strong><small>{connectedStream ? connectedStream.channelTitle + " • transmisja zweryfikowana" : "Połącz transmisję, aby wyświetlić szczegóły"}</small></div><button aria-label="Otwórz transmisję" onClick={() => connectedStream ? window.open("https://www.youtube.com/watch?v=" + connectedStream.videoId, "_blank", "noopener,noreferrer") : setNotice("Najpierw połącz transmisję YouTube.")}><ArrowUpRight size={15} /></button></div>
-              <div className="chat-messages" ref={chatContainerRef}>
+              <div className="chat-messages" ref={chatContainerRef} role="log" aria-label="Wiadomości czatu YouTube" aria-live="polite" aria-relevant="additions">
                 {chat.map((message, index) => <div className="chat-message" key={message.id ?? index}><span className={`avatar chat-avatar ${colorClass(message.color)}`}>{message.name.slice(0, 1).toUpperCase()}</span><div className="chat-message-content"><div><strong>{message.name}</strong><time>{message.time}</time></div><p className={message.message === "!join" ? "join-message" : ""}>{message.message}</p></div></div>)}
                 {chat.length === 0 && <div className="empty-state"><MessageCircle size={23} /><strong>{connectedStream ? "Czekam na wiadomości" : "Czat jest offline"}</strong><span>{connectedStream ? "Nowe wiadomości z transmisji pojawią się tutaj." : "Połącz transmisję YouTube, aby wyświetlić czat."}</span></div>}
               </div>
