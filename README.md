@@ -52,6 +52,10 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [x] Zapisywanie uczestników w Supabase, również partiami dla dużych list.
 - [x] Serwerowe, atomowe losowanie zwycięzcy z opcją braku powtórzeń.
 - [x] Historia transmisji, losowań i zwycięzców przypisana do prywatnej sesji.
+- [x] Przywracanie aktywnej transmisji i stanu losowania po odświeżeniu strony.
+- [x] Wyszukiwanie i filtrowanie historii oraz podgląd uczestników i zwycięzców.
+- [x] Eksport uczestników i zwycięzców do CSV oraz kopiowanie list zwycięzców.
+- [x] Ochrona eksportu CSV przed formułami arkusza pochodzącymi z nazw i wiadomości użytkowników.
 - [x] Link do nakładki OBS z losowym tokenem przechowywanym w bazie wyłącznie jako hash.
 - [x] Automatyczne odświeżanie danych nakładki OBS.
 - [x] Unieważnianie aktywnych linków OBS przez właściciela losowania.
@@ -64,6 +68,7 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - Ustawić sekrety Cloudflare Worker i publiczny adres API frontendu.
 - Skonfigurować klucz YouTube Data API v3.
 - Przeprowadzić testy integracyjne na prawdziwej transmisji YouTube.
-- Dodać limity żądań i monitoring użycia YouTube API przed szerszym udostępnieniem.
+- Limity żądań API są skonfigurowane w Cloudflare Workers; przed szerszym udostępnieniem należy monitorować ich skuteczność i zużycie limitu YouTube Data API.
+- Wykonać testy end-to-end na prawdziwej transmisji, w tym ponowne połączenie po odświeżeniu strony, kolejne losowania i unieważnienie nakładki OBS.
 
 Szczegóły konfiguracji znajdują się w katalogu `docs`.
