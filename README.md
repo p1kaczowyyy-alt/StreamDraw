@@ -42,15 +42,27 @@ VITE_API_BASE_URL=https://twoj-worker.twoje-konto.workers.dev
 
 Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API_KEY`. Nigdy nie umieszczaj go w zmiennych `VITE_*`, w repozytorium ani w kodzie przeglądarki. Szczegóły: [docs/YOUTUBE_API_SETUP.md](docs/YOUTUBE_API_SETUP.md). Architektura historii bez konta: [docs/HISTORY-AND-SESSIONS.md](docs/HISTORY-AND-SESSIONS.md). Konfiguracja bazy: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md).
 
-## Status
+## Funkcje zaimplementowane
 
-- [x] Fundament frontendu i panel demonstracyjny.
-- [x] Backendowy endpoint do weryfikacji linku i aktywnego czatu YouTube.
-- [x] Formularz panelu korzysta z endpointu weryfikacji.
-- [x] Pobieranie i aktualizowanie wiadomości publicznego czatu.
-- [x] Schemat bazy dla anonimowych sesji i historii.
-- [x] Backendowe tworzenie anonimowej sesji i odczyt historii.
-- [ ] Losowanie zwycięzcy po stronie serwera.
-- [ ] Overlay OBS.
+- [x] Prywatna sesja streamera bez zakładania konta.
+- [x] Weryfikacja linku do trwającej transmisji YouTube i aktywnego czatu.
+- [x] Odczyt wiadomości z publicznego czatu YouTube.
+- [x] Lista uczestników, wyszukiwanie i filtrowanie.
+- [x] Kwalifikacja uczestnika przez dokładne dopasowanie wiadomości do słowa kluczowego.
+- [x] Zapisywanie uczestników w Supabase, również partiami dla dużych list.
+- [x] Serwerowe, atomowe losowanie zwycięzcy z opcją braku powtórzeń.
+- [x] Historia transmisji, losowań i zwycięzców przypisana do prywatnej sesji.
+- [x] Link do nakładki OBS z losowym tokenem przechowywanym w bazie wyłącznie jako hash.
+- [x] Automatyczne odświeżanie danych nakładki OBS.
+- [x] Animacja losowania z wyborem stylu i czasu trwania.
+- [x] Podstawowe zabezpieczenia API: walidacja danych, kontrola sesji i własności transmisji/losowania.
 
-Po skonfigurowaniu API i wdrożeniu backendu panel może pobierać wiadomości publicznego czatu. W trybie demonstracyjnym nadal widoczne są przykładowe dane. Przed udostępnieniem publicznym konieczne jest dodanie limitowania żądań i testy integracyjne.
+## Przed publicznym uruchomieniem
+
+- Wykonać migracje SQL w Supabase.
+- Ustawić sekrety Cloudflare Worker i publiczny adres API frontendu.
+- Skonfigurować klucz YouTube Data API v3.
+- Przeprowadzić testy integracyjne na prawdziwej transmisji YouTube.
+- Dodać limity żądań i monitoring użycia YouTube API przed szerszym udostępnieniem.
+
+Szczegóły konfiguracji znajdują się w katalogu `docs`.
