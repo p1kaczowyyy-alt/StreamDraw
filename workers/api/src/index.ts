@@ -460,7 +460,7 @@ export default {
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
       let body: { giveawaySessionId?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
-      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
       try {
         const owner = await selectRows<{ id: string }>(env, "streamer_sessions", {
           select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
