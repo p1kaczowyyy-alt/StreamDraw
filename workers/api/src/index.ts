@@ -136,13 +136,35 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
     return { status: 502, body: { error: "YOUTUBE_UNAVAILABLE", message: "Nie udało się pobrać wiadomości z YouTube." } };
   }
 
-  if (response.status === 403) {
-    return { status: 502, body: { error: "CHAT_UNAVAILABLE_OR_QUOTA", message: "YouTube nie pozwoliło odczytać czatu. Czat mógł zostać wyłączony albo osiągnięto limit API." } };
-  }
-  if (response.status === 404 || response.status === 400) {
-    return { status: 410, body: { error: "LIVE_CHAT_ENDED", message: "Czat tej transmisji nie jest już dostępny." } };
-  }
   if (!response.ok) {
+    // YouTube uses HTTP 400 for an expired/invalid page cursor as well as
+    // other request errors. Only a genuinely expired cursor should be reset
+    // by the client; treating every 400 as an ended chat breaks live polling.
+    let upstreamError = "";
+    try {
+      const payload = await response.clone().json() as {
+        error?: {
+          message?: string;
+          errors?: Array<{ reason?: string; message?: string }>;
+        };
+      };
+      upstreamError = [
+        payload.error?.message ?? "",
+        ...(payload.error?.errors ?? []).flatMap((item) => [item.reason ?? "", item.message ?? ""]),
+      ].join(" ").toLowerCase();
+    } catch {
+      // Some upstream error responses are empty or non-JSON.
+    }
+
+    if (response.status === 400 && /page.?token.*(invalid|expired)|(invalid|expired).*page.?token/.test(upstreamError)) {
+      return { status: 400, body: { error: "INVALID_PAGE_TOKEN", message: "Token stronicowania YouTube wygasł. Odświeżam pozycję czatu." } };
+    }
+    if (response.status === 404 || /live.?chat.*(ended|disabled|not found)|(ended|disabled).*live.?chat/.test(upstreamError)) {
+      return { status: 410, body: { error: "LIVE_CHAT_ENDED", message: "Czat tej transmisji został zakończony lub wyłączony." } };
+    }
+    if (response.status === 403) {
+      return { status: 502, body: { error: "CHAT_UNAVAILABLE_OR_QUOTA", message: "YouTube nie pozwoliło odczytać czatu. Czat mógł zostać wyłączony albo osiągnięto limit API." } };
+    }
     return { status: 502, body: { error: "YOUTUBE_ERROR", message: "YouTube chwilowo nie odpowiada poprawnie." } };
   }
 
