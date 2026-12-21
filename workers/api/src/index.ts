@@ -271,14 +271,18 @@ export default {
       if (!contentType.toLowerCase().includes("application/json")) {
         return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, origin, allowedOrigin);
       }
+      const contentLength = Number(request.headers.get("Content-Length") ?? "0");
+      if (contentLength > 8192) return json({ error: "REQUEST_TOO_LARGE" }, 413, origin, allowedOrigin);
       let body: { liveChatId?: unknown; pageToken?: unknown };
       try {
         body = await request.json() as { liveChatId?: unknown; pageToken?: unknown };
       } catch {
         return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin);
       }
-      if (typeof body.liveChatId !== "string" || (body.pageToken !== undefined && body.pageToken !== null && typeof body.pageToken !== "string")) {
-        return json({ error: "INVALID_REQUEST", message: "Wymagany jest liveChatId oraz opcjonalny pageToken." }, 400, origin, allowedOrigin);
+      if (typeof body.liveChatId !== "string" || body.liveChatId.length > 256 ||
+          (body.pageToken !== undefined && body.pageToken !== null &&
+            (typeof body.pageToken !== "string" || body.pageToken.length > 2048))) {
+        return json({ error: "INVALID_REQUEST", message: "Wymagany jest prawidłowy liveChatId oraz opcjonalny pageToken." }, 400, origin, allowedOrigin);
       }
       try {
         const ownerId = await getActiveStreamerSessionId(request, env);
