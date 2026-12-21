@@ -89,3 +89,43 @@ test("session revocation closes active streams and revokes the hashed session", 
   const sessionPatch = patches.find((call) => call.url.pathname.endsWith("/streamer_sessions"));
   assert.equal(JSON.parse(String(sessionPatch.init.body)).revoked_at.length > 0, true);
 });
+
+
+test("session revocation rejects malformed recovery keys before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(new Request("https://api.example/api/session/revoke", {
+    method: "POST",
+    headers: { Origin: env.ALLOWED_ORIGIN, "Content-Type": "application/json", Authorization: "Bearer not-a-session-key" },
+    body: "{}",
+  }), env);
+
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "UNAUTHORIZED");
+  assert.equal(calls, 0);
+});
+
+test("session revocation refuses expired or already revoked keys without changing records", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let patches = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (init?.method === "PATCH") patches += 1;
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([]);
+    throw new Error("Unexpected request " + url.pathname);
+  };
+
+  const response = await worker.fetch(new Request("https://api.example/api/session/revoke", {
+    method: "POST",
+    headers: { Origin: env.ALLOWED_ORIGIN, "Content-Type": "application/json", Authorization: "Bearer " + "c".repeat(64) },
+    body: "{}",
+  }), env);
+
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "SESSION_EXPIRED");
+  assert.equal(patches, 0);
+});
