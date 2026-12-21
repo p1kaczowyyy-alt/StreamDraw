@@ -1,7 +1,14 @@
 import { createSecret, hashSecret, insertRow, selectRows } from "./supabase.ts";
 import { enforceBodyLimit, extractVideoId } from "./validation.ts";
 
+interface RateLimitBinding {
+  limit(options: { key: string; delta?: number }): Promise<{ success: boolean }>;
+}
+
 interface Env {
+  API_RATE_LIMITER?: RateLimitBinding;
+  YOUTUBE_RATE_LIMITER?: RateLimitBinding;
+  SESSION_RATE_LIMITER?: RateLimitBinding;
   ALLOWED_ORIGIN: string;
   YOUTUBE_API_KEY?: string;
   SUPABASE_URL?: string;
@@ -230,6 +237,28 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/api/")) {
+      const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const apiLimit = await env.API_RATE_LIMITER?.limit({ key: clientIp });
+      if (apiLimit && !apiLimit.success) {
+        return json({ error: "RATE_LIMITED", message: "Wykonano zbyt wiele żądań. Odczekaj chwilę i spróbuj ponownie." }, 429, origin, allowedOrigin);
+      }
+
+      if (url.pathname === "/api/youtube/resolve" || url.pathname === "/api/youtube/chat") {
+        const youtubeLimit = await env.YOUTUBE_RATE_LIMITER?.limit({ key: clientIp });
+        if (youtubeLimit && !youtubeLimit.success) {
+          return json({ error: "YOUTUBE_RATE_LIMITED", message: "Limit zapytań do YouTube został osiągnięty. Spróbuj ponownie za chwilę." }, 429, origin, allowedOrigin);
+        }
+      }
+
+      if (url.pathname === "/api/session") {
+        const sessionLimit = await env.SESSION_RATE_LIMITER?.limit({ key: clientIp });
+        if (sessionLimit && !sessionLimit.success) {
+          return json({ error: "SESSION_RATE_LIMITED", message: "Utworzono zbyt wiele sesji z tego połączenia. Spróbuj ponownie za minutę." }, 429, origin, allowedOrigin);
+        }
+      }
+    }
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
