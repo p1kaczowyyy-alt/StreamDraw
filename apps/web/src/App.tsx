@@ -22,6 +22,7 @@ function DashboardApp() {
   const syncedGiveawayId = useRef("");
   const participantSyncQueue = useRef<Promise<void>>(Promise.resolve());
   const drawingLock = useRef(false);
+  const connectionLock = useRef(false);
   const participantSyncGeneration = useRef(0);
   const clearingGiveawayId = useRef("");
   const historyRequestId = useRef(0);
@@ -126,6 +127,11 @@ function DashboardApp() {
         UNAUTHORIZED: "Nie udało się uwierzytelnić sesji. Spróbuj ponownie.",
         SESSION_EXPIRED: "Nowa sesja również wygasła. Spróbuj ponownie.",
         LIVE_CHAT_ENDED: "Czat transmisji został zakończony lub wyłączony.",
+        LIVE_CHAT_UNAVAILABLE: "Ta transmisja nie ma aktywnego czatu. Sprawdź, czy stream trwa i czy czat jest włączony.",
+        VIDEO_NOT_FOUND: "Nie znaleziono filmu lub transmisji pod tym linkiem.",
+        YOUTUBE_API_UNAVAILABLE: "YouTube odrzuciło zapytanie. Administrator musi sprawdzić klucz API lub limit.",
+        YOUTUBE_RATE_LIMITED: "Za dużo zapytań do YouTube. Odczekaj chwilę przed kolejną próbą.",
+        YOUTUBE_UNAVAILABLE: "YouTube chwilowo nie odpowiada. Spróbuj ponownie za moment.",
         CHAT_UNAVAILABLE_OR_QUOTA: "YouTube nie udostępnia teraz czatu albo został osiągnięty limit API.",
         NO_ELIGIBLE_ENTRIES: "Nie ma już dostępnych zakwalifikowanych uczestników.",
         GIVEAWAY_NOT_OPEN: "To losowanie nie jest już otwarte.",
@@ -183,6 +189,8 @@ function DashboardApp() {
 
   async function handleConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (connectionLock.current || connecting) return;
+    connectionLock.current = true;
     setNotice("");
     setConnectedStream(null);
     setConnecting(true);
@@ -207,6 +215,7 @@ function DashboardApp() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie można połączyć się z API StreamDraw. Sprawdź adres backendu i spróbuj ponownie.");
     } finally {
+      connectionLock.current = false;
       setConnecting(false);
     }
   }
@@ -240,6 +249,7 @@ function DashboardApp() {
 
         clearTimeout(requestTimeout);
         if (stopped) return;
+        setChatPolling(true);
         pageToken = result.nextPageToken ?? pageToken;
         const incoming = result.messages ?? [];
         const colors = ["violet", "blue", "orange", "pink", "green", "cyan", "yellow", "red", "indigo"];
@@ -304,6 +314,7 @@ function DashboardApp() {
         const message = controller.signal.aborted
           ? "Przekroczono czas oczekiwania na odpowiedź czatu YouTube."
           : error instanceof Error ? error.message : "Nieznany błąd odczytu czatu.";
+        setChatPolling(false);
         const sessionExpired = message.includes("Sesja wygasła") || message.includes("uwierzytelnić sesji");
         if (sessionExpired) {
           setNotice("Sesja wygasła. Połącz transmisję ponownie, aby utworzyć nową sesję.");
