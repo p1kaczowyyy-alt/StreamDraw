@@ -396,6 +396,46 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/stream/disconnect" && request.method === "POST") {
+      if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
+      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
+      const tokenMatch = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+      if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
+      let body: { streamSessionId?: unknown };
+      try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
+      if (typeof body.streamSessionId !== "string" || !UUID_PATTERN.test(body.streamSessionId)) {
+        return json({ error: "INVALID_REQUEST", message: "Nieprawidłowa sesja transmisji." }, 400, origin, allowedOrigin);
+      }
+      try {
+        const owners = await selectRows<{ id: string }>(env, "streamer_sessions", {
+          select: "id", token_hash: "eq." + await hashSecret(tokenMatch[1]),
+          expires_at: "gt." + new Date().toISOString(), revoked_at: "is.null", limit: "1",
+        });
+        if (!owners[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
+        const streams = await selectRows<{ id: string }>(env, "stream_sessions", {
+          select: "id", id: "eq." + body.streamSessionId,
+          streamer_session_id: "eq." + owners[0].id, limit: "1",
+        });
+        if (!streams[0]) return json({ error: "FORBIDDEN", message: "Ta transmisja nie należy do tej sesji." }, 403, origin, allowedOrigin);
+
+        const disconnectedAt = new Date().toISOString();
+        const base = env.SUPABASE_URL.replace(/\\/$/, "");
+        const response = await fetch(base + "/rest/v1/stream_sessions?id=eq." + encodeURIComponent(body.streamSessionId) + "&streamer_session_id=eq." + encodeURIComponent(owners[0].id), {
+          method: "PATCH",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({ disconnected_at: disconnectedAt }),
+        });
+        if (!response.ok) return json({ error: "STREAM_DISCONNECT_FAILED", message: "Nie udało się zapisać rozłączenia transmisji." }, 502, origin, allowedOrigin);
+        return json({ disconnected: true, disconnectedAt }, 200, origin, allowedOrigin);
+      } catch {
+        return json({ error: "STREAM_DISCONNECT_FAILED", message: "Nie udało się rozłączyć transmisji." }, 502, origin, allowedOrigin);
+      }
+    }
     if (url.pathname === "/api/giveaway/create" && request.method === "POST") {
       if (!origin || origin !== allowedOrigin) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, origin, allowedOrigin);
       if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "SERVER_NOT_CONFIGURED" }, 503, origin, allowedOrigin);
