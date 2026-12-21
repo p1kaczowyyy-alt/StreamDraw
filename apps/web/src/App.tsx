@@ -97,6 +97,20 @@ function DashboardApp() {
     }
   }
 
+  async function copyCurrentWinners() {
+    if (!currentWinners.length) return;
+    const names = [...currentWinners]
+      .sort((a, b) => a.draw_order - b.draw_order)
+      .map((item) => item.draw_order + ". " + item.display_name)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(names);
+      setNotice("Skopiowano listę zwycięzców tej rundy.");
+    } catch {
+      setNotice("Nie udało się skopiować listy. Sprawdź uprawnienia schowka przeglądarki.");
+    }
+  }
+
   async function copyHistoryWinners(giveawayId: string) {
     const details = historyDetails[giveawayId];
     if (!details?.winners.length) {
@@ -787,7 +801,7 @@ function DashboardApp() {
               {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length})</div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length}) <button type="button" onClick={() => void copyCurrentWinners()}><Copy size={13} /> Kopiuj listę</button></div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
