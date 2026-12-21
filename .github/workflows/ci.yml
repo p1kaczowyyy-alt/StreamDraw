@@ -23,5 +23,7 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
+      - name: API unit tests
+        run: pnpm --filter @streamdraw/api test
       - name: Build frontend
         run: pnpm --filter @streamdraw/web build
