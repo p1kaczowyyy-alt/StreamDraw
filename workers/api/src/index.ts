@@ -419,7 +419,7 @@ export default {
         if (!streams[0]) return json({ error: "FORBIDDEN", message: "Ta transmisja nie należy do tej sesji." }, 403, origin, allowedOrigin);
 
         const disconnectedAt = new Date().toISOString();
-        const base = env.SUPABASE_URL.replace(/\\/$/, "");
+        const base = env.SUPABASE_URL.endsWith("/") ? env.SUPABASE_URL.slice(0, -1) : env.SUPABASE_URL;
         const response = await fetch(base + "/rest/v1/stream_sessions?id=eq." + encodeURIComponent(body.streamSessionId) + "&streamer_session_id=eq." + encodeURIComponent(owners[0].id), {
           method: "PATCH",
           headers: {
