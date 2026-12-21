@@ -706,7 +706,7 @@ export default {
       if (!tokenMatch) return json({ error: "UNAUTHORIZED" }, 401, origin, allowedOrigin);
       let body: { giveawaySessionId?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
-      if (typeof body.giveawaySessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
+      if (typeof body.giveawaySessionId !== "string" || !UUID_PATTERN.test(body.giveawaySessionId)) return json({ error: "INVALID_REQUEST" }, 400, origin, allowedOrigin);
       try {
         const owner = await selectRows<{ id: string }>(env, "streamer_sessions", { select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`, expires_at: `gt.${new Date().toISOString()}`, revoked_at: "is.null", limit: "1" });
         if (!owner[0]) return json({ error: "SESSION_EXPIRED" }, 401, origin, allowedOrigin);
