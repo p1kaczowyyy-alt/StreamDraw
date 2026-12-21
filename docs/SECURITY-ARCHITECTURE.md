@@ -56,6 +56,12 @@ Przed publicznym uruchomieniem należy:
 5. sprawdzić zachowanie przy błędach Supabase i YouTube;
 6. zweryfikować sekrety i historię commitów repozytorium.
 
+## Testy regresji i wdrożenie
+
+CI uruchamia testy API, testy eksportu CSV, testy produkcyjnych smoke checks oraz build frontendu. Testy bezpieczeństwa obejmują m.in. kontrolę Origin, typ JSON, limit rozmiaru żądania, limity API, sesje i nagłówki odpowiedzi.
+
+Po wdrożeniu Workera skrypt `pnpm smoke:production` sprawdza publiczny endpoint health, nagłówki bezpieczeństwa, preflight CORS dla skonfigurowanego frontendu i odrzucenie obcego originu. Automatyczny krok po deployu wymaga zmiennych GitHub Actions `STREAMDRAW_API_URL` i `STREAMDRAW_FRONTEND_ORIGIN`. Test jest bezpieczny do wielokrotnego uruchamiania i nie tworzy sesji ani nie wywołuje YouTube.
+
 ## Migracje
 
 Wykonaj w Supabase wszystkie migracje w kolejności:
