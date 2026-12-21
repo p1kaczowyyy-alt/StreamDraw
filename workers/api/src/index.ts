@@ -676,10 +676,18 @@ export default {
         if (!overlayTokens[0]) return json({ error: "OVERLAY_EXPIRED" }, 401, origin, allowedOrigin);
         const giveaways = await selectRows<{ id: string; prize: string; status: string; animation: string }>(env, "giveaway_sessions", { select: "id,prize,status,animation", id: `eq.${overlayTokens[0].giveaway_session_id}`, limit: "1" });
         if (!giveaways[0]) return json({ error: "GIVEAWAY_NOT_FOUND" }, 404, origin, allowedOrigin);
-        const winnerRows = await selectRows<{ entry_id: string; draw_order: number }>(env, "giveaway_winners", { select: "entry_id,draw_order", giveaway_session_id: `eq.${giveaways[0].id}`, order: "draw_order.asc", limit: "20" });
-        const winners = await Promise.all(winnerRows.map(async (winner) => {
-          const entries = await selectRows<{ display_name: string }>(env, "giveaway_entries", { select: "display_name", id: `eq.${winner.entry_id}`, limit: "1" });
-          return { displayName: entries[0]?.display_name ?? "Zwycięzca", drawOrder: winner.draw_order };
+        const winnerRows = await selectRows<{
+          draw_order: number;
+          giveaway_entries: { display_name: string } | null;
+        }>(env, "giveaway_winners", {
+          select: "draw_order,giveaway_entries(display_name)",
+          giveaway_session_id: `eq.${giveaways[0].id}`,
+          order: "draw_order.asc",
+          limit: "20",
+        });
+        const winners = winnerRows.map((winner) => ({
+          displayName: winner.giveaway_entries?.display_name ?? "Zwycięzca",
+          drawOrder: winner.draw_order,
         }));
         return json({ giveaway: { prize: giveaways[0].prize, status: giveaways[0].status, animation: giveaways[0].animation }, winners }, 200, origin, allowedOrigin);
       } catch { return json({ error: "OVERLAY_READ_FAILED" }, 502, origin, allowedOrigin); }
