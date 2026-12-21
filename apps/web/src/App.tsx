@@ -20,6 +20,7 @@ function DashboardApp() {
   const seenChatMessageIds = useRef(new Set<string>());
   const syncedParticipants = useRef(new Map<string, string>());
   const syncedGiveawayId = useRef("");
+  const historyRequestId = useRef(0);
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
@@ -131,14 +132,20 @@ function DashboardApp() {
 
   async function loadHistory(force = false) {
     if (!sessionToken || (historyLoading && !force)) return;
+    const requestId = ++historyRequestId.current;
     setHistoryLoading(true);
     try {
       const data = await authorizedFetch("/api/history", undefined, "GET") as { history?: typeof history };
+      if (requestId !== historyRequestId.current) return;
       setHistory(data.history ?? []);
       setHistoryLoaded(true);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Nie udało się pobrać historii.");
-    } finally { setHistoryLoading(false); }
+      if (requestId === historyRequestId.current) {
+        setNotice(error instanceof Error ? error.message : "Nie udało się pobrać historii.");
+      }
+    } finally {
+      if (requestId === historyRequestId.current) setHistoryLoading(false);
+    }
   }
 
   useEffect(() => { void loadHistory(); }, [sessionToken]);
