@@ -697,6 +697,33 @@ function DashboardApp() {
     } finally { setCopyingOverlay(false); }
   }
 
+  function toggleParticipantEligibility(channelId?: string, name?: string) {
+    if (winner) return;
+    setParticipants((previous) => previous.map((person) => {
+      const matches = channelId ? person.authorChannelId === channelId : person.name === name;
+      return matches ? { ...person, eligible: !person.eligible } : person;
+    }));
+  }
+
+  function exportParticipantsCsv() {
+    if (!participants.length) {
+      setNotice("Nie ma uczestników do wyeksportowania.");
+      return;
+    }
+    const rows = [
+      ["Nazwa", "Wiadomość", "Zakwalifikowany", "Godzina"],
+      ...participants.map((person) => [person.name, person.message, person.eligible ? "Tak" : "Nie", person.time]),
+    ];
+    const csv = "\\uFEFF" + rows.map((row) => row.map(escapeCsvCell).join(";")).join("\\r\\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "streamdraw-uczestnicy.csv";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice("Wyeksportowano aktualną listę uczestników do CSV.");
+  }
+
   async function clearParticipants() {
     const activeId = giveawaySessionId;
     if (activeId) {
@@ -805,10 +832,11 @@ function DashboardApp() {
                   <div className="participant-info"><strong>{person.name}</strong><span>{person.message}</span></div>
                   <span className={person.eligible ? "eligible-tag" : "not-eligible-tag"}>{person.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span>
                   <span className="participant-time">{person.time}</span>
+                  <button type="button" className="more-button" disabled={Boolean(winner)} title={winner ? "Lista jest zablokowana po pierwszym losowaniu" : person.eligible ? "Wyklucz z losowania" : "Przywróć do losowania"} aria-label={person.eligible ? "Wyklucz " + person.name : "Przywróć " + person.name} onClick={() => toggleParticipantEligibility(person.authorChannelId, person.name)}>{person.eligible ? <X size={15} /> : <Check size={15} />}</button>
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>{participants.length === 0 ? "Brak uczestników" : "Brak wyników"}</strong><span>{participants.length === 0 ? (connectedStream ? "Gdy ktoś wpisze słowo kluczowe na czacie, pojawi się tutaj." : "Połącz transmisję YouTube, aby zacząć zbierać uczestników.") : "Spróbuj zmienić wyszukiwanie lub filtr."}</span></div>}
               </div>
-              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={exportParticipantsCsv} disabled={!participants.length}>Eksport CSV</button><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
