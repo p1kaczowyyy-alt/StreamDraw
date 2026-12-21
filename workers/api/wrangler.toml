@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2025-01-09"
 
 [vars]
-# Exact public frontend origin. Replace with the deployed site origin before production.
-ALLOWED_ORIGIN = "http://localhost:5173"
+# Exact public Cloudflare Pages origin for the production frontend.
+ALLOWED_ORIGIN = "https://streamdraw-p1kaczowyyy.pages.dev"
 
 
 # Approximate per-IP limits. Namespace IDs must be unique within this Cloudflare account.
