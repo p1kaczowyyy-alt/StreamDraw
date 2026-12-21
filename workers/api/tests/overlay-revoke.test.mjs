@@ -97,3 +97,26 @@ test("overlay create rejects malformed giveaway IDs before database access", asy
   assert.equal(response.status, 400);
   assert.equal(calls, 0);
 });
+
+
+test("OBS token endpoints reject non-JSON requests before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  for (const endpoint of ["/api/overlay/create", "/api/overlay/revoke"]) {
+    const response = await worker.fetch(new Request("https://api.example" + endpoint, {
+      method: "POST",
+      headers: {
+        Origin: env.ALLOWED_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "text/plain",
+      },
+      body: "not-json",
+    }), env);
+    assert.equal(response.status, 415);
+    assert.equal((await response.json()).error, "UNSUPPORTED_CONTENT_TYPE");
+  }
+  assert.equal(calls, 0);
+});
