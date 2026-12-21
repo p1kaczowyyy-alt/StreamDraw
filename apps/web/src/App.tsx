@@ -216,6 +216,8 @@ function DashboardApp() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pageToken: string | null = null;
+    let retryAttempt = 0;
+    let pageTokenResetUsed = false;
     setChatPolling(true);
 
     const poll = async () => {
@@ -282,18 +284,45 @@ function DashboardApp() {
           });
         }
 
+        retryAttempt = 0;
+        pageTokenResetUsed = false;
         const delay = Math.min(Math.max(result.pollingIntervalMillis ?? 5000, 1000), 30000);
         timer = setTimeout(poll, delay);
       } catch (error) {
         if (stopped) return;
-        const sessionExpired = error instanceof Error && error.message.includes("Sesja wygasła");
+        const message = error instanceof Error ? error.message : "Nieznany błąd odczytu czatu.";
+        const sessionExpired = message.includes("Sesja wygasła") || message.includes("uwierzytelnić sesji");
         if (sessionExpired) {
           setNotice("Sesja wygasła. Połącz transmisję ponownie, aby utworzyć nową sesję.");
+          setChatPolling(false);
           setConnectedStream(null);
           return;
         }
-        setNotice("Utracono połączenie z odczytem czatu. Spróbuję ponownie za chwilę.");
-        timer = setTimeout(poll, 8000);
+
+        // A 410 means YouTube has ended or disabled this live chat; retrying
+        // the same chat ID forever cannot recover it.
+        if (message.includes("został zakończony lub wyłączony")) {
+          setNotice("Czat transmisji zakończył się lub został wyłączony. Połącz nową transmisję, aby wznowić odczyt.");
+          setChatPolling(false);
+          setConnectedStream(null);
+          return;
+        }
+
+        // Page tokens can expire while a stream is running. Drop the cursor
+        // once and resume from the newest available page; message IDs are
+        // deduplicated separately, so this does not duplicate participants.
+        if (message.toLowerCase().includes("token stronicowania") && !pageTokenResetUsed) {
+          pageToken = null;
+          pageTokenResetUsed = true;
+          setNotice("Odświeżam pozycję czatu YouTube i wznawiam odczyt…");
+          timer = setTimeout(poll, 1200);
+          return;
+        }
+
+        const delay = Math.min(5000 * (2 ** retryAttempt), 30000);
+        retryAttempt = Math.min(retryAttempt + 1, 4);
+        setNotice(`Odczyt czatu chwilowo niedostępny. Ponowię próbę za ${Math.round(delay / 1000)} s.`);
+        timer = setTimeout(poll, delay);
       }
     };
 
