@@ -22,6 +22,8 @@ function DashboardApp() {
   const [drawing, setDrawing] = useState(false);
   const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -54,24 +56,43 @@ function DashboardApp() {
   }
 
   async function authorizedFetch(path: string, body?: unknown, method = "POST") {
-    const response = await fetch(API_BASE_URL + path, {
-      method,
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sessionToken || localStorage.getItem("streamdraw_session") || "") },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const data = await response.json() as { message?: string; error?: string; [key: string]: unknown };
-    if (!response.ok) throw new Error(data.message ?? data.error ?? "Wystąpił błąd API.");
+    let response: Response;
+    try {
+      response = await fetch(API_BASE_URL + path, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sessionToken || localStorage.getItem("streamdraw_session") || "") },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      throw new Error("Nie można połączyć się z serwerem StreamDraw. Sprawdź internet i spróbuj ponownie.");
+    }
+    let data: { message?: string; error?: string; [key: string]: unknown };
+    try { data = await response.json() as typeof data; }
+    catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
+    if (!response.ok) {
+      const friendlyErrors: Record<string, string> = {
+        UNAUTHORIZED: "Sesja wygasła. Odśwież stronę, aby utworzyć nową sesję.",
+        SESSION_EXPIRED: "Sesja wygasła. Odśwież stronę, aby kontynuować.",
+        LIVE_CHAT_ENDED: "Czat transmisji został zakończony lub wyłączony.",
+        CHAT_UNAVAILABLE_OR_QUOTA: "YouTube nie udostępnia teraz czatu albo został osiągnięty limit API.",
+        NO_ELIGIBLE_ENTRIES: "Nie ma już dostępnych zakwalifikowanych uczestników.",
+        GIVEAWAY_NOT_OPEN: "To losowanie nie jest już otwarte.",
+      };
+      throw new Error(data.message ?? friendlyErrors[data.error ?? ""] ?? data.error ?? "Wystąpił błąd API.");
+    }
     return data;
   }
 
   async function loadHistory() {
-    if (!sessionToken) return;
+    if (!sessionToken || historyLoading) return;
+    setHistoryLoading(true);
     try {
       const data = await authorizedFetch("/api/history", undefined, "GET") as { history?: typeof history };
       setHistory(data.history ?? []);
+      setHistoryLoaded(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się pobrać historii.");
-    }
+    } finally { setHistoryLoading(false); }
   }
 
   useEffect(() => { void loadHistory(); }, [sessionToken]);
@@ -416,8 +437,8 @@ function DashboardApp() {
           </div>
 
           <section className="panel-card" id="historia" style={{ marginTop: 20 }}>
-            <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię"><Activity size={17} /></button></div>
-            {history.length === 0 ? <div className="empty-state"><History size={23} /><strong>Brak historii</strong><span>Po pierwszym losowaniu pojawi się ono tutaj.</span></div> : history.map((stream) => <div key={stream.id}>
+            <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię" disabled={historyLoading}><Activity size={17} /></button></div>
+            {historyLoading && history.length === 0 ? <div className="empty-state"><Activity size={23} /><strong>Ładowanie historii...</strong><span>Pobieram zapisane losowania.</span></div> : history.length === 0 ? <div className="empty-state"><History size={23} /><strong>{historyLoaded ? "Brak historii" : "Historia jeszcze nie została pobrana"}</strong><span>{historyLoaded ? "Po pierwszym losowaniu pojawi się ono tutaj." : "Kliknij odśwież, aby pobrać zapisane losowania."}</span></div> : history.map((stream) => <div key={stream.id}>
               <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{new Date(stream.giveaways[0]?.created_at ?? Date.now()).toLocaleDateString("pl-PL")}</span></div>
               {stream.giveaways.map((giveaway) => <div className="participant-row" key={giveaway.id}><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : "otwarte"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span></div>)}
             </div>)}
