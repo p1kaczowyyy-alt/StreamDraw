@@ -21,6 +21,7 @@ function DashboardApp() {
   const syncedParticipants = useRef(new Map<string, string>());
   const syncedGiveawayId = useRef("");
   const participantSyncQueue = useRef<Promise<void>>(Promise.resolve());
+  const drawingLock = useRef(false);
   const participantSyncGeneration = useRef(0);
   const clearingGiveawayId = useRef("");
   const historyRequestId = useRef(0);
@@ -396,7 +397,9 @@ function DashboardApp() {
   }, [participants, giveawaySessionId, sessionToken, winner]);
 
   async function drawWinner() {
-    if (!connectedStream || drawing) return;
+    // A ref locks synchronously, before React has time to rerender and disable the button.
+    if (!connectedStream || drawing || drawingLock.current) return;
+    drawingLock.current = true;
     setDrawing(true);
     setNotice("");
     try {
@@ -422,7 +425,10 @@ function DashboardApp() {
       await loadHistory(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Losowanie nie powiodło się.");
-    } finally { setDrawing(false); }
+    } finally {
+      drawingLock.current = false;
+      setDrawing(false);
+    }
   }
 
   async function createOverlayLink() {
