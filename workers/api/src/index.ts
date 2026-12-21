@@ -30,6 +30,33 @@ function json(data: unknown, status: number, origin: string | null, allowedOrigi
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+
+async function enforceBodyLimit(request: Request, maxBytes: number): Promise<Request | null> {
+  const declaredLength = request.headers.get("Content-Length");
+  if (declaredLength && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) return null;
+  if (!request.body) return request;
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+
+  return new Request(request, { body: new Blob(chunks) });
+}
+
 function extractVideoId(rawUrl: string): string | null {
   if (rawUrl.length > 2048) return null;
 
@@ -251,7 +278,7 @@ export default {
       });
     }
 
-    const url = new URL(request.url);
+    if (request.method === "POST") {\n      const boundedRequest = await enforceBodyLimit(request, 256 * 1024);\n      if (!boundedRequest) return json({ error: "REQUEST_TOO_LARGE", message: "Żądanie przekracza dozwolony rozmiar 256 KB." }, 413, origin, allowedOrigin);\n      request = boundedRequest;\n    }\n\n    const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
