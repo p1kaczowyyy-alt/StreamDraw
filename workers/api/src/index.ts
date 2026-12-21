@@ -468,20 +468,33 @@ export default {
         });
         if (!streams[0]) return json({ error: "FORBIDDEN" }, 403, origin, allowedOrigin);
         if (entries.length) {
-          const endpoint = new URL(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/giveaway_entries`);
-          endpoint.searchParams.set("on_conflict", "giveaway_session_id,youtube_author_channel_id");
           const key = env.SUPABASE_SERVICE_ROLE_KEY;
-          const response = await fetch(endpoint, {
+          const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/upsert_giveaway_entries`, {
             method: "POST",
-            headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json",
-              Prefer: "resolution=merge-duplicates,return=minimal" },
-            body: JSON.stringify(entries.map((entry) => ({
-              giveaway_session_id: giveaways[0].id, youtube_author_channel_id: entry.channelId,
-              display_name: entry.displayName, last_message: entry.message,
-              last_seen_at: new Date().toISOString(), eligible_at: entry.eligible ? new Date().toISOString() : null,
-            }))),
+            headers: {
+              apikey: key,
+              Authorization: `Bearer ${key}`,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              p_giveaway_session_id: giveaways[0].id,
+              p_entries: entries.map((entry) => ({
+                channel_id: entry.channelId,
+                display_name: entry.displayName,
+                message: entry.message,
+                eligible: entry.eligible,
+              })),
+            }),
           });
-          if (!response.ok) throw new Error("ENTRY_UPSERT_FAILED");
+          if (!response.ok) {
+            const errorPayload = await response.json().catch(() => ({})) as { message?: string; details?: string };
+            const detail = `${errorPayload.message ?? ""} ${errorPayload.details ?? ""}`;
+            if (detail.includes("GIVEAWAY_NOT_OPEN")) {
+              return json({ error: "GIVEAWAY_ALREADY_DRAWN", message: "Lista uczestników jest zablokowana po pierwszym losowaniu." }, 409, origin, allowedOrigin);
+            }
+            throw new Error("ENTRY_UPSERT_FAILED");
+          }
         }
         return json({ saved: entries.length }, 200, origin, allowedOrigin);
       } catch {
