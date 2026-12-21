@@ -278,7 +278,13 @@ export default {
       });
     }
 
-    if (request.method === "POST") {\n      const boundedRequest = await enforceBodyLimit(request, 256 * 1024);\n      if (!boundedRequest) return json({ error: "REQUEST_TOO_LARGE", message: "Żądanie przekracza dozwolony rozmiar 256 KB." }, 413, origin, allowedOrigin);\n      request = boundedRequest;\n    }\n\n    const url = new URL(request.url);
+    if (request.method === "POST") {
+      const boundedRequest = await enforceBodyLimit(request, 256 * 1024);
+      if (!boundedRequest) return json({ error: "REQUEST_TOO_LARGE", message: "Żądanie przekracza dozwolony rozmiar 256 KB." }, 413, origin, allowedOrigin);
+      request = boundedRequest;
+    }
+
+    const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
