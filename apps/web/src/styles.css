@@ -62,3 +62,10 @@
 .obs-overlay-winner{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid #ffffff14;border-radius:9px;background:#ffffff08}
 .obs-overlay-winner strong{min-width:0;overflow:hidden;color:#f1efff;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:520px){.obs-overlay-winners{max-height:145px}.obs-overlay-winner{padding:8px 10px}.obs-overlay-winner strong{font-size:11px}}
+
+
+/* Accessibility and truthful connection status */
+.footer-dot-idle{background:#d5ad5b;box-shadow:0 0 8px #d5ad5b66}
+:where(button,a,input,select):focus-visible{outline:2px solid #a995ff;outline-offset:2px}
+:where(button,a):disabled{cursor:not-allowed}
+#uczestnicy,#czat,#historia{scroll-margin-top:18px}
