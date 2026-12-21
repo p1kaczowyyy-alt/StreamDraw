@@ -45,6 +45,7 @@ Po zmianie sekretów lub zmiennych wykonaj redeploy Workera. Repozytorium ma wor
 - `POST /api/giveaway/draw` — losuje zwycięzcę atomowo w bazie.
 - `GET /api/history` — zwraca historię należącą do bieżącej sesji.
 - `POST /api/overlay/create` i `GET /api/overlay` — tworzą i odczytują ograniczony token nakładki OBS.
+- `POST /api/overlay/revoke` — unieważnia wszystkie aktywne tokeny OBS dla wskazanego losowania; tylko właściciel może wykonać tę operację.
 
 Token sesji jest przechowywany po stronie przeglądarki i wysyłany do API w nagłówku Authorization. Baza przechowuje wyłącznie jego skrót SHA-256. Sesja wygasa po 90 dniach.
 
