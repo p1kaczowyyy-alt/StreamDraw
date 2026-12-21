@@ -91,7 +91,7 @@ test("overlay create rejects malformed giveaway IDs before database access", asy
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ giveawaySessionId: "not-a-uuid" }),
+    body: JSON.stringify({ giveawaySessionId: "zzzzzzzz-zzzz-4zzz-azzz-zzzzzzzzzzzz" }),
   });
   const response = await worker.fetch(request, env);
   assert.equal(response.status, 400);
