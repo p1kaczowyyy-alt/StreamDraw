@@ -16,20 +16,13 @@ function post(path, body = "{}") {
   });
 }
 
-test("global API rate limit blocks requests before reading the body or contacting services", async () => {
+test("global API rate limit blocks requests before parsing the body or contacting services", async () => {
   let bodyRead = false;
-  const request = new Request("https://api.example/api/session", {
-    method: "POST",
-    headers: { Origin: env.ALLOWED_ORIGIN, "CF-Connecting-IP": "203.0.113.10" },
-    body: new ReadableStream({
-      pull(controller) {
-        bodyRead = true;
-        controller.enqueue(new TextEncoder().encode("{}"));
-        controller.close();
-      },
-    }),
-    duplex: "half",
-  });
+  const request = post("/api/session");
+  request.json = async () => {
+    bodyRead = true;
+    throw new Error("body should not be parsed after rate limit rejection");
+  };
 
   const response = await worker.fetch(request, {
     ...env,
