@@ -197,3 +197,21 @@ test("draw endpoint does not expose a database winner when the giveaway is not o
   assert.equal((await response.json()).error, "GIVEAWAY_NOT_OPEN");
   assert.equal(rpcCalls, 1);
 });
+
+
+test("history rejects expired or revoked sessions without querying stream history", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let streamQueries = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/streamer_sessions")) return Response.json([]);
+    if (url.pathname.endsWith("/stream_sessions")) streamQueries += 1;
+    throw new Error("Unexpected request: " + url.pathname);
+  };
+
+  const response = await worker.fetch(request("/api/history"), env);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "SESSION_EXPIRED");
+  assert.equal(streamQueries, 0);
+});
