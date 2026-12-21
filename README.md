@@ -92,3 +92,8 @@ Aby uruchamiać test automatycznie po każdym wdrożeniu Workera, dodaj w GitHub
 - `STREAMDRAW_FRONTEND_ORIGIN` — dokładny origin strony, bez ścieżki i końcowego ukośnika.
 
 Jeśli zmienne nie są ustawione, wdrożenie API nadal się wykona, ale krok smoke testu zostanie jawnie oznaczony jako pominięty. Test produkcyjny nie zastępuje testu na prawdziwej transmisji YouTube ani sprawdzenia konfiguracji Supabase.
+
+
+## Odzyskiwanie prywatnej sesji
+
+W panelu użyj **Kopiuj klucz odzyskiwania**, aby zapisać klucz sesji w bezpiecznym miejscu. Na innym urządzeniu wybierz **Przywróć sesję** i wklej klucz. StreamDraw sprawdzi go na serwerze i załaduje historię losowań. Klucz traktuj jak hasło — każda osoba, która go posiada, może uzyskać dostęp do tej sesji. Zakończenie sesji bezpowrotnie unieważnia klucz. Po przywróceniu trzeba ponownie połączyć transmisję YouTube.
