@@ -76,3 +76,24 @@ test("overlay revoke invalidates all active tokens for an owned giveaway", async
   assert.match(patchUrl, /revoked_at=is.null/);
   assert.equal(typeof patchBody?.revoked_at, "string");
 });
+
+
+test("overlay create rejects malformed giveaway IDs before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const request = new Request("https://api.example/api/overlay/create", {
+    method: "POST",
+    headers: {
+      Origin: env.ALLOWED_ORIGIN,
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ giveawaySessionId: "not-a-uuid" }),
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
