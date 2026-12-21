@@ -132,7 +132,7 @@ test("clear participants refuses to delete entries belonging to another session"
   assert.equal(deleteCalls, 0);
 });
 
-test("clear participants deletes entries only after ownership and open-status checks", async (t) => {
+test("clear participants calls the atomic clear RPC only after ownership and open-status checks", async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
   const calls = [];
@@ -144,14 +144,16 @@ test("clear participants deletes entries only after ownership and open-status ch
       return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1", status: "open" }]);
     }
     if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
-    if (url.pathname.endsWith("/giveaway_entries") && init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (url.pathname.endsWith("/rpc/clear_giveaway_entries") && init?.method === "POST") {
+      return Response.json(3);
+    }
     throw new Error("Unexpected request: " + url.pathname);
   };
 
   const response = await worker.fetch(clearRequest(), env);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { cleared: true });
-  assert.deepEqual(calls.at(-1), { path: "/rest/v1/giveaway_entries", method: "DELETE" });
+  assert.deepEqual(calls.at(-1), { path: "/rest/v1/rpc/clear_giveaway_entries", method: "POST" });
 });
 
 
