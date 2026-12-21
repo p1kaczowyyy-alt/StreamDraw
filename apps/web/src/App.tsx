@@ -20,7 +20,7 @@ function App() {
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
   const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
-  const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string }> }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
   const [streamUrl, setStreamUrl] = useState("");
   const [connectedStream, setConnectedStream] = useState<ConnectedStream | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -37,6 +37,7 @@ function App() {
   const [showKeyword, setShowKeyword] = useState(true);
 
   const eligibleCount = participants.filter((person) => person.eligible).length;
+  const winnerCount = history.reduce((total, stream) => total + stream.giveaways.reduce((count, giveaway) => count + (giveaway.winners?.length ?? 0), 0), 0);
   async function ensureSession() {
     if (sessionToken) return sessionToken;
     const response = await fetch(API_BASE_URL + "/api/session", { method: "POST" });
@@ -306,9 +307,9 @@ function App() {
 
           <div className="stats-row">
             <div className="stat-card"><div className="stat-icon purple"><Users size={17} /></div><div><span>UCZESTNICY</span><strong>{eligibleCount}</strong><small>spełnia warunki</small></div><div className="stat-trend"><Activity size={14} /> DEMO</div></div>
-            <div className="stat-card"><div className="stat-icon blue"><MessageCircle size={17} /></div><div><span>WIADOMOŚCI</span><strong>1 284</strong><small>odebrane na czacie</small></div></div>
-            <div className="stat-card"><div className="stat-icon gold"><Trophy size={17} /></div><div><span>ZWYCIĘZCY</span><strong>3</strong><small>w tej transmisji</small></div></div>
-            <div className="stat-card"><div className="stat-icon green"><Clock3 size={17} /></div><div><span>CZAS SESJI</span><strong>24:18</strong><small>przykładowy czas</small></div></div>
+            <div className="stat-card"><div className="stat-icon blue"><MessageCircle size={17} /></div><div><span>WIADOMOŚCI</span><strong>{chat.length}</strong><small>odebrane na czacie</small></div></div>
+            <div className="stat-card"><div className="stat-icon gold"><Trophy size={17} /></div><div><span>ZWYCIĘZCY</span><strong>{winnerCount}</strong><small>zapisani w historii</small></div></div>
+            <div className="stat-card"><div className="stat-icon green"><Clock3 size={17} /></div><div><span>LOSOWANIA</span><strong>{history.reduce((total, stream) => total + stream.giveaways.length, 0)}</strong><small>zapisane w historii</small></div></div>
           </div>
 
           <div className="dashboard-grid">
@@ -375,7 +376,10 @@ function App() {
 
           <section className="panel-card" id="historia" style={{ marginTop: 20 }}>
             <div className="panel-heading"><div><h2><History size={17} /> Historia losowań</h2><p>Zapisane transmisje i losowania</p></div><button className="more-button" onClick={() => void loadHistory()} aria-label="Odśwież historię"><Activity size={17} /></button></div>
-            {history.length === 0 ? <div className="empty-state"><History size={23} /><strong>Brak historii</strong><span>Po pierwszym losowaniu pojawi się ono tutaj.</span></div> : history.map((stream) => <div key={stream.id} className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{new Date(stream.giveaways[0]?.created_at ?? Date.now()).toLocaleDateString("pl-PL")}</span></div>)}
+            {history.length === 0 ? <div className="empty-state"><History size={23} /><strong>Brak historii</strong><span>Po pierwszym losowaniu pojawi się ono tutaj.</span></div> : history.map((stream) => <div key={stream.id}>
+              <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{new Date(stream.giveaways[0]?.created_at ?? Date.now()).toLocaleDateString("pl-PL")}</span></div>
+              {stream.giveaways.map((giveaway) => <div className="participant-row" key={giveaway.id}><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : "otwarte"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span></div>)}
+            </div>)}
           </section>
 
           <footer className="dashboard-footer"><span><ShieldCheck size={14} /> Twoje prywatne dane pozostają chronione</span><span><span className="footer-dot" /> Wszystkie systemy działają</span><span>StreamDraw • 2026</span></footer>
