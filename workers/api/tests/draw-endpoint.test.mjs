@@ -66,7 +66,7 @@ test("draw endpoint returns the winner only after verifying ownership", async (t
     if (url.pathname.endsWith("/giveaway_sessions")) return Response.json([{ id: "giveaway-1", stream_session_id: "stream-1" }]);
     if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
     if (url.pathname.endsWith("/rpc/draw_giveaway_winner")) {
-      return Response.json([{ winner_id: "entry-1", display_name: "Uczestnik", draw_order: 1, drawn_at: "2026-12-21T00:00:00Z" }]);
+      return Response.json([{ winner_id: "123e4567-e89b-42d3-a456-426614174001", display_name: "Uczestnik", draw_order: 1, drawn_at: "2026-12-21T00:00:00Z" }]);
     }
     throw new Error("Unexpected request: " + url.pathname);
   };
