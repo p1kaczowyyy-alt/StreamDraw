@@ -92,19 +92,14 @@ function DashboardApp() {
     setConnecting(true);
 
     try {
-      const response = await fetch(API_BASE_URL + "/api/youtube/resolve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: streamUrl.trim() }),
-      });
-      const result = await response.json() as ConnectedStream & { error?: string; message?: string };
+      await ensureSession();
+      const result = await authorizedFetch("/api/youtube/resolve", { url: streamUrl.trim() }) as ConnectedStream & { error?: string; message?: string };
 
       if (!response.ok) {
         setNotice(result.message ?? "Nie udało się zweryfikować transmisji. Sprawdź link i spróbuj ponownie.");
         return;
       }
 
-      await ensureSession();
       const saved = await authorizedFetch("/api/stream/connect", {
         videoId: result.videoId, liveChatId: result.liveChatId,
         title: result.title, channelTitle: result.channelTitle,
@@ -136,19 +131,14 @@ function DashboardApp() {
 
     const poll = async () => {
       try {
-        const response = await fetch(API_BASE_URL + "/api/youtube/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ liveChatId: connectedStream.liveChatId, pageToken }),
-        });
-        const result = await response.json() as {
+        const result = await authorizedFetch("/api/youtube/chat", { liveChatId: connectedStream.liveChatId, pageToken }) as {
           messages?: Array<{ id: string; authorChannelId: string; authorName: string; text: string; publishedAt: string }>;
           nextPageToken?: string | null;
           pollingIntervalMillis?: number;
           message?: string;
         };
 
-        if (!response.ok) {
+        if (result.error) {
           if (!stopped) {
             setNotice(result.message ?? "Nie udało się odczytać czatu YouTube.");
             setChatPolling(false);
@@ -275,8 +265,17 @@ function DashboardApp() {
     finally { setCreatingOverlay(false); }
   }
 
-  function clearParticipants() {
+  async function clearParticipants() {
+    if (giveawaySessionId) {
+      try {
+        await authorizedFetch("/api/giveaway/entries/clear", { giveawaySessionId });
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "Nie udało się wyczyścić zapisanych uczestników.");
+        return;
+      }
+    }
     setParticipants([]);
+    setWinner(null);
     setNotice("Lista uczestników została wyczyszczona.");
   }
 
