@@ -54,7 +54,7 @@ async function resolveYouTubeLive(rawUrl: string, apiKey: string): Promise<Respo
 
   let response: Response;
   try {
-    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" } });
+    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   } catch {
     return { status: 502, body: { error: "YOUTUBE_UNAVAILABLE", message: "Nie udało się połączyć z YouTube. Spróbuj ponownie." } };
   }
@@ -131,7 +131,7 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
 
   let response: Response;
   try {
-    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" } });
+    response = await fetch(endpoint.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   } catch {
     return { status: 502, body: { error: "YOUTUBE_UNAVAILABLE", message: "Nie udało się pobrać wiadomości z YouTube." } };
   }
