@@ -1,4 +1,4 @@
-async function enforceBodyLimit(request: Request, maxBytes: number): Promise<Request | null> {
+export async function enforceBodyLimit(request: Request, maxBytes: number): Promise<Request | null> {
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) return null;
   if (!request.body) return request;
@@ -24,7 +24,7 @@ async function enforceBodyLimit(request: Request, maxBytes: number): Promise<Req
   return new Request(request, { body: new Blob(chunks) });
 }
 
-function extractVideoId(rawUrl: string): string | null {
+export function extractVideoId(rawUrl: string): string | null {
   if (rawUrl.length > 2048) return null;
 
   let url: URL;
