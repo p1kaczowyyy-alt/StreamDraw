@@ -67,3 +67,9 @@ jobs:
           test -n "$asset_path"
           curl --fail --silent --show-error "$site$asset_path" -o /dev/null
           echo "Production HTML and JavaScript bundle are reachable."
+
+      - name: Verify production API integration
+        env:
+          STREAMDRAW_API_URL: https://streamdraw.p1kaczowyyy.workers.dev
+          STREAMDRAW_FRONTEND_ORIGIN: https://streamdraw-p1kaczowyyy.pages.dev
+        run: pnpm smoke:production
