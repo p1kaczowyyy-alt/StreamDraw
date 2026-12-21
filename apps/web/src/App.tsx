@@ -21,6 +21,8 @@ function DashboardApp() {
   const syncedParticipants = useRef(new Map<string, string>());
   const syncedGiveawayId = useRef("");
   const participantSyncQueue = useRef<Promise<void>>(Promise.resolve());
+  const participantSyncGeneration = useRef(0);
+  const clearingGiveawayId = useRef("");
   const historyRequestId = useRef(0);
   const [sessionToken, setSessionToken] = useState(() => localStorage.getItem("streamdraw_session") ?? "");
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
@@ -345,8 +347,10 @@ function DashboardApp() {
   }, [connectedStream, keyword, winner]);
 
   async function syncGiveawayEntries(activeId: string, source: Participant[] = participants) {
-    // Serialize writes so an older, slower batch cannot overwrite newer participant data.
+    // Serialize writes and invalidate stale work when the participant list is cleared.
+    const generation = participantSyncGeneration.current;
     const task = participantSyncQueue.current.then(async () => {
+      if (generation !== participantSyncGeneration.current || clearingGiveawayId.current === activeId) return;
       if (syncedGiveawayId.current !== activeId) {
         syncedGiveawayId.current = activeId;
         syncedParticipants.current.clear();
@@ -358,8 +362,10 @@ function DashboardApp() {
         eligible: person.eligible,
       }));
       for (let index = 0; index < entries.length; index += 200) {
+        if (generation !== participantSyncGeneration.current || clearingGiveawayId.current === activeId) return;
         const batch = entries.slice(index, index + 200);
         await authorizedFetch("/api/giveaway/entries", { giveawaySessionId: activeId, entries: batch });
+        if (generation !== participantSyncGeneration.current || clearingGiveawayId.current === activeId) return;
         for (const entry of batch) {
           syncedParticipants.current.set(entry.channelId, JSON.stringify([entry.displayName, entry.message, entry.eligible]));
         }
@@ -370,7 +376,7 @@ function DashboardApp() {
   }
 
   useEffect(() => {
-    if (!giveawaySessionId || !sessionToken || !participants.length || winner) return;
+    if (!giveawaySessionId || !sessionToken || !participants.length || winner || clearingGiveawayId.current === giveawaySessionId) return;
     if (syncedGiveawayId.current !== giveawaySessionId) {
       syncedGiveawayId.current = giveawaySessionId;
       syncedParticipants.current.clear();
@@ -455,13 +461,31 @@ function DashboardApp() {
   }
 
   async function clearParticipants() {
-    if (giveawaySessionId) {
+    const activeId = giveawaySessionId;
+    if (activeId) {
+      // Block new syncs immediately, invalidate queued snapshots, then clear after
+      // any request already in flight has settled.
+      clearingGiveawayId.current = activeId;
+      participantSyncGeneration.current += 1;
+      const task = participantSyncQueue.current.then(async () => {
+        await authorizedFetch("/api/giveaway/entries/clear", { giveawaySessionId: activeId });
+      });
+      participantSyncQueue.current = task.catch(() => undefined);
       try {
-        await authorizedFetch("/api/giveaway/entries/clear", { giveawaySessionId });
+        await task;
       } catch (error) {
+        participantSyncGeneration.current += 1;
+        clearingGiveawayId.current = "";
+        syncedParticipants.current.clear();
+        setParticipants((current) => [...current]);
         setNotice(error instanceof Error ? error.message : "Nie udało się wyczyścić zapisanych uczestników.");
         return;
       }
+      // Invalidate syncs that were queued while the clear request was running.
+      participantSyncGeneration.current += 1;
+      clearingGiveawayId.current = "";
+      syncedGiveawayId.current = activeId;
+      syncedParticipants.current.clear();
     }
     setParticipants([]);
     setWinner(null);
