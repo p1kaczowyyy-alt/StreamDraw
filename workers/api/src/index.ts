@@ -557,6 +557,12 @@ export default {
           typeof entry.message !== "string" || entry.message.length > 500 || typeof entry.eligible !== "boolean")) {
         return json({ error: "INVALID_ENTRIES" }, 400, origin, allowedOrigin);
       }
+      // Postgres cannot update the same ON CONFLICT target twice in one INSERT.
+      // Reject duplicate channel IDs explicitly instead of returning a vague 502.
+      const channelIds = entries.map((entry) => entry.channelId);
+      if (new Set(channelIds).size !== channelIds.length) {
+        return json({ error: "DUPLICATE_ENTRIES", message: "Lista uczestników zawiera powtórzone konta YouTube." }, 400, origin, allowedOrigin);
+      }
       try {
         const owner = await selectRows<{ id: string }>(env, "streamer_sessions", {
           select: "id", token_hash: `eq.${await hashSecret(tokenMatch[1])}`,
