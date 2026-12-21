@@ -635,13 +635,21 @@ export default {
           if (detail.includes("GIVEAWAY_NOT_OPEN")) {
             return json({ error: "GIVEAWAY_NOT_OPEN", message: "To losowanie nie jest otwarte." }, 409, origin, allowedOrigin);
           }
+          if (detail.includes("GIVEAWAY_NOT_FOUND")) {
+            return json({ error: "GIVEAWAY_NOT_FOUND", message: "Nie znaleziono tego losowania." }, 404, origin, allowedOrigin);
+          }
           return json({ error: "DRAW_FAILED", message: "Nie udało się bezpiecznie wylosować zwycięzcy." }, 502, origin, allowedOrigin);
         }
 
         const winners = await drawResponse.json() as Array<{ winner_id: string; display_name: string; draw_order: number; drawn_at: string }>;
-        const winner = winners[0];
-        if (!winner) {
-          return json({ error: "DRAW_FAILED", message: "Serwer nie zwrócił wyniku losowania." }, 502, origin, allowedOrigin);
+        const winner = Array.isArray(winners) ? winners[0] : undefined;
+        const validWinner = winner &&
+          typeof winner.winner_id === "string" && UUID_PATTERN.test(winner.winner_id) &&
+          typeof winner.display_name === "string" && winner.display_name.length > 0 && winner.display_name.length <= 200 &&
+          Number.isInteger(winner.draw_order) && winner.draw_order > 0 &&
+          typeof winner.drawn_at === "string" && Number.isFinite(Date.parse(winner.drawn_at));
+        if (!validWinner) {
+          return json({ error: "DRAW_FAILED", message: "Serwer zwrócił nieprawidłowy wynik losowania." }, 502, origin, allowedOrigin);
         }
         return json({ winner }, 200, origin, allowedOrigin);
       } catch {
