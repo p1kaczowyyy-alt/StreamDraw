@@ -21,6 +21,7 @@ function DashboardApp() {
   const [giveawaySessionId, setGiveawaySessionId] = useState("");
   const [drawing, setDrawing] = useState(false);
   const [winner, setWinner] = useState<{ display_name: string; draw_order: number } | null>(null);
+  const [currentWinners, setCurrentWinners] = useState<Array<{ display_name: string; draw_order: number }>>([]);
   const [history, setHistory] = useState<Array<{ id: string; video_title: string; channel_title: string; giveaways: Array<{ id: string; prize: string; status: string; created_at: string; winners?: Array<{ id: string; display_name: string; draw_order: number; drawn_at: string }> }> }>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -141,6 +142,8 @@ function DashboardApp() {
       setChat([]);
       setGiveawaySessionId("");
       setWinner(null);
+      setCurrentWinners([]);
+      setOverlayUrl("");
       setConnectedStream({ ...result, streamSessionId: saved.streamSessionId });
       setNotice("Połączono z transmisją. Czat i uczestnicy będą zapisywani automatycznie.");
     } catch (error) {
@@ -279,7 +282,8 @@ function DashboardApp() {
         new Promise((resolve) => window.setTimeout(resolve, Number(duration) * 1000)),
       ]);
       setWinner(result.winner);
-      setNotice("Zwycięzca: " + result.winner.display_name);
+      setCurrentWinners((previous) => [...previous, result.winner]);
+      setNotice(`Zwycięzca #${result.winner.draw_order}: ${result.winner.display_name}`);
       await loadHistory();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Losowanie nie powiodło się.");
@@ -332,6 +336,7 @@ function DashboardApp() {
     }
     setParticipants([]);
     setWinner(null);
+    setCurrentWinners([]);
     setNotice("Lista uczestników została wyczyszczona.");
   }
 
@@ -413,7 +418,7 @@ function DashboardApp() {
                 </div>)}
                 {filteredParticipants.length === 0 && <div className="empty-state"><Users size={23} /><strong>Brak wyników</strong><span>Spróbuj zmienić wyszukiwanie lub filtr.</span></div>}
               </div>
-              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
+              <div className="panel-footer"><span>{connectedStream ? "Dane z czatu na żywo" : "Oczekiwanie na transmisję"} • {filteredParticipants.length} wyników</span><div><button onClick={clearParticipants} disabled={Boolean(winner)} title={winner ? "Nie można zmienić listy po rozpoczęciu losowania" : "Wyczyść uczestników"}>Wyczyść</button><button onClick={() => { setQuery(""); setFilter("all"); }}>Resetuj filtry</button></div></div>
             </section>
 
             <section className="panel-card giveaway-panel">
@@ -441,7 +446,7 @@ function DashboardApp() {
               {giveawaySessionId && <small className="field-hint">Ustawienia tej rundy są zablokowane, aby wynik i zasady losowania pozostały spójne.</small>}\n              <div className="draw-preview">
                 <div className="draw-preview-top"><span><WandSparkles size={15} /> Gotowe do losowania</span><span>{eligibleCount} osób</span></div>
                 <div className={"draw-stage " + (drawing ? "is-rolling " + (animation === "wheel" ? "wheel-animation" : "case-animation") : "")}><div className="draw-orbit orbit-one" /><div className="draw-orbit orbit-two" /><div className="draw-emblem"><Sparkles size={27} /></div><div className="draw-stage-copy"><strong>{drawing ? "Losowanie w toku..." : prize || "Twoja nagroda"}</strong><span>{drawing ? "Trwa wybieranie zwycięzcy" : (animation === "wheel" ? "Koło fortuny" : "Otwieranie skrzynki") + " • " + duration + "s"}</span></div></div>
-                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{winner && <p className="draw-security">Ostatni zwycięzca: <strong>{winner.display_name}</strong></p>}
+                <button className="draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing}><Sparkles size={17} /> {drawing ? "Losowanie..." : winner ? "Losuj kolejnego" : "Losuj zwycięzcę"} <ArrowRight size={16} /></button><button className="overlay-link-button" type="button" onClick={() => void createOverlayLink()} disabled={!giveawaySessionId || creatingOverlay}><MonitorPlay size={15} /> {creatingOverlay ? "Tworzenie linku..." : "Utwórz nakładkę OBS"}</button>{overlayUrl && <div className="overlay-url-box"><span>{overlayUrl}</span><button type="button" onClick={() => void copyOverlayLink()} disabled={copyingOverlay}>{copyingOverlay ? "Kopiowanie..." : <><Copy size={14} /> Kopiuj</>}</button><button type="button" onClick={() => void revokeOverlayLink()} disabled={revokingOverlay}>{revokingOverlay ? "Unieważnianie..." : "Unieważnij"}</button></div>}{currentWinners.length > 0 && <div className="current-winners"><div className="draw-security">Zwycięzcy tej rundy ({currentWinners.length})</div>{currentWinners.map((item) => <div className="current-winner-row" key={item.draw_order}><span>#{item.draw_order}</span><strong>{item.display_name}</strong></div>)}</div>}
                 <p className="draw-security"><ShieldCheck size={13} /> Losowanie wykonywane bezpiecznie na serwerze.</p>
               </div>
             </section>
