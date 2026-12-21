@@ -118,7 +118,7 @@ async function fetchLiveChatMessages(liveChatId: string, pageToken: string | nul
   if (!/^[A-Za-z0-9_-]{8,256}$/.test(liveChatId)) {
     return { status: 400, body: { error: "INVALID_CHAT_ID", message: "Nieprawidłowy identyfikator czatu." } };
   }
-  if (pageToken && (pageToken.length > 2048 || /[\\u0000-\\u001F\\u007F]/.test(pageToken))) {
+  if (pageToken && (pageToken.length > 2048 || /[\u0000-\u001F\u007F]/.test(pageToken))) {
     return { status: 400, body: { error: "INVALID_PAGE_TOKEN", message: "Nieprawidłowy token stronicowania." } };
   }
 
