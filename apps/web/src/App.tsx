@@ -94,6 +94,24 @@ function DashboardApp() {
     }
   }
 
+  async function copyHistoryWinners(giveawayId: string) {
+    const details = historyDetails[giveawayId];
+    if (!details?.winners.length) {
+      setNotice("To losowanie nie ma zapisanych zwycięzców.");
+      return;
+    }
+    const names = details.winners
+      .sort((a, b) => a.drawOrder - b.drawOrder)
+      .map((item) => item.drawOrder + ". " + item.displayName)
+      .join("\\n");
+    try {
+      await navigator.clipboard.writeText(names);
+      setNotice("Skopiowano listę zwycięzców.");
+    } catch {
+      setNotice("Nie udało się skopiować listy. Sprawdź uprawnienia schowka przeglądarki.");
+    }
+  }
+
   function exportHistoryCsv(giveawayId: string) {
     const details = historyDetails[giveawayId];
     if (!details) return;
@@ -751,14 +769,14 @@ function DashboardApp() {
               <select aria-label="Filtruj status losowania" value={historyStatusFilter} onChange={(event) => setHistoryStatusFilter(event.target.value as "all" | "open" | "drawn")} style={{ minWidth: 140 }}><option value="all">Wszystkie statusy</option><option value="drawn">Zakończone</option><option value="open">Otwarte</option></select>
             </div>}
             {historyLoading && history.length === 0 ? <div className="empty-state"><Activity size={23} /><strong>Ładowanie historii...</strong><span>Pobieram zapisane losowania.</span></div> : history.length === 0 ? <div className="empty-state"><History size={23} /><strong>{historyLoaded ? "Brak historii" : "Historia jeszcze nie została pobrana"}</strong><span>{historyLoaded ? "Po pierwszym losowaniu pojawi się ono tutaj." : "Kliknij odśwież, aby pobrać zapisane losowania."}</span></div> : visibleHistory.length === 0 ? <div className="empty-state"><Search size={22} /><strong>Brak pasujących wyników</strong><span>Zmień wyszukiwaną frazę lub filtr statusu.</span></div> : visibleHistory.map((stream) => <div key={stream.id}>
-              <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div><span className="participant-time">{stream.connected_at ? new Date(stream.connected_at).toLocaleDateString("pl-PL") : "—"}</span></div>
+              <div className="participant-row"><span className="avatar avatar-violet"><Youtube size={16} /></span><div className="participant-info"><strong>{stream.video_title}</strong><span>{stream.channel_title} • {stream.giveaways.length} losowań</span></div>{stream.youtube_video_id && <a className="more-button" href={"https://www.youtube.com/watch?v=" + encodeURIComponent(stream.youtube_video_id)} target="_blank" rel="noreferrer" aria-label="Otwórz transmisję na YouTube"><ArrowUpRight size={16} /></a>}<span className="participant-time">{stream.connected_at ? new Date(stream.connected_at).toLocaleDateString("pl-PL") : "—"}</span></div>
               {stream.giveaways.map((giveaway) => <div key={giveaway.id}>
                 <div className="participant-row"><span className="avatar avatar-gold"><Trophy size={15} /></span><div className="participant-info"><strong>{giveaway.prize || "Losowanie bez nazwy nagrody"}</strong><span>{giveaway.winners?.length ? giveaway.winners.map((item) => item.display_name).join(", ") : "Brak wylosowanych zwycięzców"} • {giveaway.status === "drawn" ? "zakończone" : giveaway.status === "open" ? "otwarte" : "zakończone"}</span></div><span className="participant-time">{new Date(giveaway.created_at).toLocaleDateString("pl-PL")}</span><button className="more-button" onClick={() => void toggleHistoryDetails(giveaway.id)} aria-label={expandedHistoryId === giveaway.id ? "Ukryj szczegóły" : "Pokaż szczegóły"}>{expandedHistoryId === giveaway.id ? <ChevronDown size={17} /> : <ArrowRight size={17} />}</button></div>
                 {expandedHistoryId === giveaway.id && <div style={{ margin: "0 0 12px 48px", padding: 14, borderRadius: 12, background: "rgba(120, 100, 180, 0.08)", border: "1px solid rgba(140, 120, 190, 0.18)" }}>
                   {historyDetailLoading === giveaway.id ? <span>Pobieranie szczegółów...</span> : historyDetails[giveaway.id] ? <div>
                     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 12 }}><strong>Szczegóły losowania</strong><button className="secondary-button" onClick={() => exportHistoryCsv(giveaway.id)}><Copy size={14} /> Eksportuj CSV</button></div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 14, fontSize: 13, opacity: .8 }}><span>Hasło: <strong>{historyDetails[giveaway.id].giveaway.keyword}</strong></span><span>Animacja: <strong>{historyDetails[giveaway.id].giveaway.animation === "wheel" ? "Koło" : "Skrzynka"}</strong></span><span>Czas: <strong>{historyDetails[giveaway.id].giveaway.duration_seconds}s</strong></span><span>Uczestnicy: <strong>{historyDetails[giveaway.id].entries.length}</strong></span><span>Zwycięzcy: <strong>{historyDetails[giveaway.id].winners.length}</strong></span></div>
-                    <strong style={{ display: "block", marginBottom: 8 }}>Zwycięzcy</strong>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 14, fontSize: 13, opacity: .8 }}><span>Hasło: <strong>{historyDetails[giveaway.id].giveaway.keyword}</strong></span><span>Animacja: <strong>{historyDetails[giveaway.id].giveaway.animation === "wheel" ? "Koło" : "Skrzynka"}</strong></span><span>Czas: <strong>{historyDetails[giveaway.id].giveaway.duration_seconds}s</strong></span><span>Ponowne wygrane: <strong>{historyDetails[giveaway.id].giveaway.no_repeat ? "Wyłączone" : "Dozwolone"}</strong></span><span>Uczestnicy: <strong>{historyDetails[giveaway.id].entries.length}</strong></span><span>Zwycięzcy: <strong>{historyDetails[giveaway.id].winners.length}</strong></span></div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 }}><strong>Zwycięzcy</strong><button className="secondary-button" onClick={() => void copyHistoryWinners(giveaway.id)} disabled={!historyDetails[giveaway.id].winners.length}><Copy size={14} /> Kopiuj listę</button></div>
                     {historyDetails[giveaway.id].winners.length ? historyDetails[giveaway.id].winners.map((item) => <div key={item.drawOrder} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0" }}><span>#{item.drawOrder} {item.displayName}</span><span>{new Date(item.drawnAt).toLocaleString("pl-PL")}</span></div>) : <p style={{ opacity: .7 }}>Brak zwycięzców.</p>}
                     <strong style={{ display: "block", margin: "12px 0 8px" }}>Uczestnicy</strong>
                     <div style={{ maxHeight: 220, overflowY: "auto" }}>{historyDetails[giveaway.id].entries.map((entry, index) => <div key={entry.channelId || index} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "5px 0", borderBottom: "1px solid rgba(140,120,190,.12)" }}><span>{entry.displayName}<small style={{ display: "block", opacity: .65 }}>{entry.message}</small></span><span style={{ whiteSpace: "nowrap", opacity: .7 }}>{entry.eligible ? "Zakwalifikowany" : "Poza losowaniem"}</span></div>)}</div>
