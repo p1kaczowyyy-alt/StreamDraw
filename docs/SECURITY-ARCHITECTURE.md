@@ -37,10 +37,19 @@ Lista uczestników może być synchronizowana, gdy losowanie ma status open. Po 
 
 Overlay otrzymuje osobny losowy token tylko do odczytu, przypisany do jednego losowania. W bazie przechowywany jest wyłącznie skrót tokenu. Token nie pozwala na zmianę ustawień, odczyt historii innych streamerów ani zarządzanie sesją. Token wygasa po 180 dniach; właściciel może wcześniej unieważnić wszystkie aktywne linki do danego losowania.
 
-## Ograniczenia przed publicznym startem
+## Ochrona żądań i limity
 
-Aktualna implementacja nie ma kompletnego rate limitingu ani monitoringu nadużyć. CORS ogranicza przeglądarkowe źródła, ale nie jest uwierzytelnianiem i może być pominięty przez klienta HTTP. Przed publicznym uruchomieniem należy:
-1. skonfigurować limity Cloudflare dla endpointów sesji, YouTube i losowań;
+Worker sprawdza dokładne `Origin` skonfigurowane jako `ALLOWED_ORIGIN` dla wszystkich żądań POST do `/api/*`. Endpointy POST (poza tworzeniem sesji, które nie wysyła payloadu) akceptują wyłącznie media type `application/json`, opcjonalnie z poprawnymi parametrami. Żądania POST są ograniczone do 256 KiB przed parsowaniem.
+
+Cloudflare Rate Limiting jest skonfigurowany w `workers/api/wrangler.toml`:
+- ogólny limit API: 120 żądań/minutę/IP;
+- endpointy YouTube: dodatkowo 30 żądań/minutę/IP;
+- tworzenie sesji: dodatkowo 5 żądań/minutę/IP.
+
+CORS i kontrola Origin pomagają ograniczyć żądania z obcych stron w przeglądarce, ale nie zastępują uwierzytelniania — klient HTTP może sam ustawić nagłówek Origin. Autoryzacja tokenem i sprawdzanie właściciela zasobu pozostają wymagane. Limity są przybliżonymi limitami per-IP, a nie ochroną przed rozproszonym ruchem lub nadużyciami na dużą skalę.
+
+Przed publicznym uruchomieniem należy:
+1. ustawić `ALLOWED_ORIGIN` na dokładny, produkcyjny adres frontendu (obecna wartość w pliku konfiguracyjnym to localhost);
 2. sprawdzić limity i zużycie quota YouTube;
 3. przetestować izolację danych pomiędzy dwiema niezależnymi sesjami;
 4. przetestować wygasanie i unieważnianie tokenów;
@@ -49,8 +58,10 @@ Aktualna implementacja nie ma kompletnego rate limitingu ani monitoringu naduży
 
 ## Migracje
 
-Wykonaj w Supabase obie migracje w kolejności:
+Wykonaj w Supabase wszystkie migracje w kolejności:
 1. `20261220000001_initial_history_schema.sql`
 2. `20261221000002_atomic_giveaway_draw.sql`
+3. `20261221000003_atomic_entry_sync.sql`
+4. `20261221000004_atomic_entry_clear.sql`
 
 Szczegóły konfiguracji: [SUPABASE_SETUP.md](SUPABASE_SETUP.md) i [YOUTUBE_API_SETUP.md](YOUTUBE_API_SETUP.md).
