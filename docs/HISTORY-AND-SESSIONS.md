@@ -16,7 +16,6 @@ Migracje:
 4. Backend sprawdza sekret, termin ważności i ewentualne unieważnienie przy każdej operacji.
 5. Każdy endpoint sprawdza własność transmisji lub losowania po stronie serwera.
 6. Token sesji wygasa po 90 dniach.
-7. Overlay OBS otrzymuje osobny token tylko do odczytu, przypisany do jednego losowania; w bazie przechowywany jest jego hash, token wygasa po 180 dniach, a właściciel może unieważnić aktywne linki.
 
 Nie wolno umieszczać sekretów w URL-ach, logach, analityce, repozytorium ani zmiennych `VITE_*`. Token sesji w localStorage jest dostępny dla JavaScript strony, dlatego ochrona przed XSS pozostaje istotna.
 
