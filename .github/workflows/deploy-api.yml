@@ -8,6 +8,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "package.json"
+      - "scripts/smoke-production.mjs"
       - ".github/workflows/deploy-api.yml"
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,3 +41,12 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: workers/api
           command: deploy
+      - name: Verify deployed API
+        if: ${{ vars.STREAMDRAW_API_URL != '' && vars.STREAMDRAW_FRONTEND_ORIGIN != '' }}
+        env:
+          STREAMDRAW_API_URL: ${{ vars.STREAMDRAW_API_URL }}
+          STREAMDRAW_FRONTEND_ORIGIN: ${{ vars.STREAMDRAW_FRONTEND_ORIGIN }}
+        run: pnpm smoke:production
+      - name: Explain skipped production smoke check
+        if: ${{ vars.STREAMDRAW_API_URL == '' || vars.STREAMDRAW_FRONTEND_ORIGIN == '' }}
+        run: echo "Smoke check skipped. Configure STREAMDRAW_API_URL and STREAMDRAW_FRONTEND_ORIGIN as GitHub Actions variables to enable it."
