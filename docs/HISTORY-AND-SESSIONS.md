@@ -5,7 +5,7 @@
 StreamDraw pozwala streamerowi korzystać z panelu bez zakładania konta. Backend Cloudflare Worker tworzy prywatną sesję i przypisuje do niej transmisje, losowania oraz historię zwycięzców.
 
 Migracje:
-- `supabase/migrations/20261220000001_initial_history_schema.sql` — tabele sesji, transmisji, losowań, uczestników, zwycięzców i tokenów OBS; włącza RLS.
+- `supabase/migrations/20261220000001_initial_history_schema.sql` — tabele sesji, transmisji, losowań, uczestników, zwycięzców i danych nakładki; włącza RLS.
 - `supabase/migrations/20261221000002_atomic_giveaway_draw.sql` — atomowa funkcja wyboru zwycięzcy.
 
 ## Model dostępu
@@ -30,7 +30,6 @@ Nie wolno umieszczać sekretów w URL-ach, logach, analityce, repozytorium ani z
 - [x] Opcja niewylosowywania tej samej osoby ponownie.
 - [x] Blokada listy uczestników po pierwszym losowaniu.
 - [x] Widok historii transmisji, losowań i zwycięzców.
-- [x] Token nakładki OBS ograniczony do jednego losowania.
 
 ## Konfiguracja bazy
 
