@@ -264,6 +264,15 @@ export default {
       request = boundedRequest;
     }
 
+    // Every API POST except session creation carries a JSON payload. Enforce
+    // this once at the edge so new endpoints cannot accidentally parse other
+    // content types or drift from the existing route-level checks.
+    if (url.pathname.startsWith("/api/") && request.method === "POST" &&
+        url.pathname !== "/api/session" &&
+        !(request.headers.get("Content-Type") ?? "").toLowerCase().includes("application/json")) {
+      return json({ error: "UNSUPPORTED_CONTENT_TYPE", message: "Żądanie musi mieć typ application/json." }, 415, origin, allowedOrigin);
+    }
+
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "ok", service: "streamdraw-api" }, 200, origin, allowedOrigin);
     }
