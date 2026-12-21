@@ -55,3 +55,12 @@ export function extractVideoId(rawUrl: string): string | null {
 
   return candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
 }
+
+
+/** Accept only the JSON media type, optionally followed by valid parameters. */
+export function isJsonContentType(value: string | null): boolean {
+  if (!value) return false;
+  const [mediaType, ...parameters] = value.split(";");
+  if (mediaType.trim().toLowerCase() !== "application/json") return false;
+  return parameters.every((parameter) => /^[ \t]*[a-z0-9!#$&^_.+-]+[ \t]*=[ \t]*(?:"[^"\r\n]*"|[a-z0-9!#$&^_.+-]+)[ \t]*$/i.test(parameter));
+}
