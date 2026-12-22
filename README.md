@@ -56,11 +56,8 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - [x] Wyszukiwanie i filtrowanie historii oraz podgląd uczestników i zwycięzców.
 - [x] Eksport uczestników i zwycięzców do CSV oraz kopiowanie list zwycięzców.
 - [x] Ochrona eksportu CSV przed formułami arkusza pochodzącymi z nazw i wiadomości użytkowników.
-- [x] Link do nakładki OBS z losowym tokenem przechowywanym w bazie wyłącznie jako hash.
-- [x] Automatyczne odświeżanie danych nakładki OBS.
-- [x] Wstrzymywanie odpytywania czatu i nakładki OBS w nieaktywnych kartach przeglądarki, aby ograniczyć zbędne zapytania API.
-- [x] Unieważnianie aktywnych linków OBS przez właściciela losowania.
-- [x] Animacja losowania z wyborem stylu i czasu trwania.
+- [x] Animacja losowania nazwisk prezentowana bezpośrednio w panelu streamera.
+- [x] Pełnoekranowy tryb prezentacji do udostępniania ekranu podczas transmisji.
 - [x] Podstawowe zabezpieczenia API: walidacja danych, kontrola sesji i własności transmisji/losowania.
 
 ## Przed publicznym uruchomieniem
@@ -70,7 +67,7 @@ Klucz YouTube API musi być dodany do Cloudflare Worker jako sekret `YOUTUBE_API
 - Skonfigurować klucz YouTube Data API v3.
 - Przeprowadzić testy integracyjne na prawdziwej transmisji YouTube.
 - Limity żądań API są skonfigurowane w Cloudflare Workers; przed szerszym udostępnieniem należy monitorować ich skuteczność i zużycie limitu YouTube Data API.
-- Wykonać testy end-to-end na prawdziwej transmisji, w tym ponowne połączenie po odświeżeniu strony, kolejne losowania i unieważnienie nakładki OBS.
+- Wykonać testy end-to-end na prawdziwej transmisji, w tym ponowne połączenie po odświeżeniu strony i kolejne losowania.
 
 Szczegóły konfiguracji znajdują się w katalogu `docs`.
 
