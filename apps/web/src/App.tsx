@@ -325,18 +325,35 @@ function DashboardApp() {
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !presentationMode) {
         event.preventDefault();
         participantSearchRef.current?.focus();
       }
-      if (event.key === "Escape" && document.activeElement !== participantSearchRef.current) {
+      if (event.key === "Escape" && !presentationMode && document.activeElement !== participantSearchRef.current) {
         setQuery("");
         setFilter("all");
       }
     };
     window.addEventListener("keydown", handleSearchShortcut);
     return () => window.removeEventListener("keydown", handleSearchShortcut);
-  }, []);
+  }, [presentationMode]);
+
+  useEffect(() => {
+    if (!presentationMode) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPresentationMode(false);
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [presentationMode]);
 
   useEffect(() => {
     if (giveawaySessionId || winner) return;
@@ -1006,7 +1023,7 @@ function DashboardApp() {
         <div className="presentation-brand"><span className="brand-mark"><Sparkles size={19} /></span> stream<span>draw</span></div>
         <div className="presentation-kicker"><Trophy size={17} /> {drawing ? "LOSOWANIE NA ŻYWO" : winner ? "ZWYCIĘZCA LOSOWANIA" : "GOTOWI DO LOSOWANIA"}</div>
         <h1 className="presentation-prize">{prize || "Losowanie StreamDraw"}</h1>
-        <div className="presentation-stage"><div className="presentation-orbit presentation-orbit-one" /><div className="presentation-orbit presentation-orbit-two" /><Sparkles className="presentation-sparkle" size={34} /><div className="presentation-name">{drawing ? (rollingName || "Losowanie...") : winner?.display_name || "Kto wygra?"}</div><div className="presentation-caption">{drawing ? "Trwa losowanie zwycięzcy" : winner ? "Gratulacje!" : eligibleCount + " zakwalifikowanych uczestników"}</div></div>
+        <div className="presentation-stage" aria-live="polite" aria-atomic="true"><div className="presentation-orbit presentation-orbit-one" /><div className="presentation-orbit presentation-orbit-two" /><Sparkles className="presentation-sparkle" size={34} /><div className="presentation-name">{drawing ? (rollingName || "Losowanie...") : winner?.display_name || "Kto wygra?"}</div><div className="presentation-caption">{drawing ? "Trwa losowanie zwycięzcy" : winner ? "Gratulacje!" : eligibleCount + " zakwalifikowanych uczestników"}</div>{winner && !drawing && <div className="presentation-winner-order">ZWYCIĘZCA NR {winner.draw_order}</div>}</div>
         {currentWinners.length > 0 && <div className="presentation-winners">{currentWinners.map((item) => <span key={item.draw_order}>#{item.draw_order} {item.display_name}</span>)}</div>}
         <button className="presentation-draw-button" type="button" onClick={() => void drawWinner()} disabled={eligibleCount === 0 || !connectedStream || drawing || !keyword.trim()}><Sparkles size={19} /> {drawing ? "Losowanie trwa..." : winner ? "Losuj kolejnego zwycięzcę" : "Losuj zwycięzcę"}</button>
         <p className="presentation-hint">Udostępnij ekran przeglądarki na transmisji. Naciśnij F11, aby ukryć paski przeglądarki.</p>
