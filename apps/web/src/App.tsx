@@ -190,24 +190,10 @@ function DashboardApp() {
     catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
 
     if (!response.ok && (response.status === 401 || data.error === "UNAUTHORIZED" || data.error === "SESSION_EXPIRED")) {
+      // Never silently replace a recovery key: a new session cannot access the
+      // previous history and would make an expired key look like an empty account.
       localStorage.removeItem("streamdraw_session");
       setSessionToken("");
-      // A stale token is replaced once; never retry a request indefinitely.
-      token = await (async () => {
-        let sessionResponse: Response;
-        try { sessionResponse = await fetch(API_BASE_URL + "/api/session", { method: "POST" }); }
-        catch { throw new Error("Nie można odnowić sesji StreamDraw. Sprawdź internet i spróbuj ponownie."); }
-        const sessionData = await sessionResponse.json() as { sessionToken?: string; message?: string };
-        if (!sessionResponse.ok || !sessionData.sessionToken) {
-          throw new Error(sessionData.message ?? "Nie udało się utworzyć nowej sesji.");
-        }
-        localStorage.setItem("streamdraw_session", sessionData.sessionToken);
-        setSessionToken(sessionData.sessionToken);
-        return sessionData.sessionToken;
-      })();
-      response = await send(token);
-      try { data = await response.json() as typeof data; }
-      catch { throw new Error("Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie za chwilę."); }
     }
 
     if (!response.ok) {
@@ -216,7 +202,8 @@ function DashboardApp() {
         setSessionToken("");
       }
       const friendlyErrors: Record<string, string> = {
-        UNAUTHORIZED: "Nie udało się uwierzytelnić sesji. Spróbuj ponownie.",
+        UNAUTHORIZED: "Sesja jest nieprawidłowa lub wygasła. Przywróć ją kluczem odzyskiwania albo rozpocznij nową.",
+        SESSION_EXPIRED: "Sesja wygasła lub została unieważniona. Przywróć ją kluczem odzyskiwania albo rozpocznij nową.",
         SESSION_EXPIRED: "Nowa sesja również wygasła. Spróbuj ponownie.",
         LIVE_CHAT_ENDED: "Czat transmisji został zakończony lub wyłączony.",
         LIVE_CHAT_UNAVAILABLE: "Ta transmisja nie ma aktywnego czatu. Sprawdź, czy stream trwa i czy czat jest włączony.",
