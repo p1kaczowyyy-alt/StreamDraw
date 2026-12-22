@@ -1,7 +1,7 @@
 import { escapeCsvCell } from "./csv.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Activity, ArrowRight, ArrowUpRight, ChevronDown, CircleHelp, LogOut,
+  Activity, ArrowRight, ArrowUpRight, ChevronDown, Check, CircleHelp, LogOut,
   Clock3, Gift, Hash, History, MessageCircle, MoreHorizontal,
   Search, ShieldCheck, Trophy, X, KeyRound, LogIn,
   Users, Youtube, Maximize2, Copy
