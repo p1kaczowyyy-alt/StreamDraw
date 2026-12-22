@@ -101,3 +101,28 @@ test("giveaway create refuses a stream owned by another session", async (t) => {
   assert.equal((await response.json()).error, "FORBIDDEN");
   assert.equal(inserts, 0);
 });
+
+
+test("giveaway create rejects a whitespace-only prize before database access", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+
+  const response = await worker.fetch(new Request("https://api.example/api/giveaway/create", {
+    method: "POST",
+    headers: { Origin: env.ALLOWED_ORIGIN, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      streamSessionId: "123e4567-e89b-42d3-a456-426614174000",
+      prize: "   ",
+      keyword: "!join",
+      animation: "case",
+      durationSeconds: 8,
+      noRepeat: true,
+    }),
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_REQUEST");
+  assert.equal(calls, 0);
+});
