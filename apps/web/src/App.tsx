@@ -204,7 +204,6 @@ function DashboardApp() {
       const friendlyErrors: Record<string, string> = {
         UNAUTHORIZED: "Sesja jest nieprawidłowa lub wygasła. Przywróć ją kluczem odzyskiwania albo rozpocznij nową.",
         SESSION_EXPIRED: "Sesja wygasła lub została unieważniona. Przywróć ją kluczem odzyskiwania albo rozpocznij nową.",
-        SESSION_EXPIRED: "Nowa sesja również wygasła. Spróbuj ponownie.",
         LIVE_CHAT_ENDED: "Czat transmisji został zakończony lub wyłączony.",
         LIVE_CHAT_UNAVAILABLE: "Ta transmisja nie ma aktywnego czatu. Sprawdź, czy stream trwa i czy czat jest włączony.",
         VIDEO_NOT_FOUND: "Nie znaleziono filmu lub transmisji pod tym linkiem.",
