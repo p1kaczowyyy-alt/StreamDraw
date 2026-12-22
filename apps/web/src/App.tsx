@@ -609,7 +609,14 @@ function DashboardApp() {
         // A 410 means YouTube has ended or disabled this live chat; retrying
         // the same chat ID forever cannot recover it.
         if (message.includes("został zakończony lub wyłączony")) {
-          setNotice("Czat transmisji zakończył się lub został wyłączony. Połącz nową transmisję, aby wznowić odczyt.");
+          // Persist the ended state so a page refresh does not keep restoring
+          // a chat that YouTube has already closed.
+          try {
+            await authorizedFetch("/api/stream/disconnect", { streamSessionId: connectedStream.streamSessionId });
+          } catch {
+            // The local UI must still stop polling even if history cannot be updated.
+          }
+          setNotice("Czat transmisji zakończył się lub został wyłączony. Zapisano koniec połączenia — połącz nową transmisję, aby wznowić odczyt.");
           setChatPolling(false);
           setConnectedStream(null);
           return;
