@@ -510,7 +510,7 @@ export default {
       let body: { streamSessionId?: unknown; prize?: unknown; keyword?: unknown; animation?: unknown; durationSeconds?: unknown; noRepeat?: unknown };
       try { body = await request.json() as typeof body; } catch { return json({ error: "INVALID_JSON" }, 400, origin, allowedOrigin); }
       if (typeof body.streamSessionId !== "string" || !UUID_PATTERN.test(body.streamSessionId) ||
-          typeof body.prize !== "string" || body.prize.length > 80 ||
+          typeof body.prize !== "string" || body.prize.trim().length < 1 || body.prize.length > 80 ||
           typeof body.keyword !== "string" || body.keyword.trim().length < 1 || body.keyword.length > 24 ||
           !["wheel", "case"].includes(String(body.animation)) ||
           ![5, 8, 10, 15].includes(Number(body.durationSeconds)) ||
