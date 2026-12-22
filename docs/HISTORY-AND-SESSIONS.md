@@ -5,8 +5,8 @@
 StreamDraw pozwala streamerowi korzystać z panelu bez zakładania konta. Backend Cloudflare Worker tworzy prywatną sesję i przypisuje do niej transmisje, losowania oraz historię zwycięzców.
 
 Migracje:
-- `supabase/migrations/20261220000001_initial_history_schema.sql` — tabele sesji, transmisji, losowań, uczestników, zwycięzców i danych nakładki; włącza RLS.
-- `supabase/migrations/20261221000002_atomic_giveaway_draw.sql` — atomowa funkcja wyboru zwycięzcy.
+- `supabase/migrations/20261220000001_initial_history_schema.sql` — tabele sesji, transmisji, losowań, uczestników i zwycięzców; włącza RLS.
+- `supabase/migrations/20261221000002_atomic_giveaway_draw.sql` — atomowa funkcja wyboru zwycięzcy.\n- `supabase/migrations/20261221000003_atomic_entry_sync.sql` — atomowa synchronizacja listy uczestników.\n- `supabase/migrations/20261221000004_atomic_entry_clear.sql` — atomowe czyszczenie listy uczestników.\n- `supabase/migrations/20261221000005_remove_obs_overlay.sql` — usunięcie nieużywanej tabeli nakładki OBS.
 
 ## Model dostępu
 
@@ -28,11 +28,11 @@ Nie wolno umieszczać sekretów w URL-ach, logach, analityce, repozytorium ani z
 - [x] Atomowe losowanie po stronie bazy danych.
 - [x] Opcja niewylosowywania tej samej osoby ponownie.
 - [x] Blokada listy uczestników po pierwszym losowaniu.
-- [x] Widok historii transmisji, losowań i zwycięzców.
+- [x] Widok historii transmisji, losowań i zwycięzców.\n- [x] Odzyskiwanie sesji za pomocą prywatnego klucza.\n- [x] Przywracanie uczestników, ustawień i zwycięzców aktywnego losowania.
 
 ## Konfiguracja bazy
 
-W Supabase SQL Editor wykonaj obie migracje w kolejności podanej powyżej. Szczegóły znajdują się w [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+W Supabase SQL Editor wykonaj wszystkie pięć migracji w kolejności nazw plików. Szczegóły znajdują się w [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
 Klucz `SUPABASE_SERVICE_ROLE_KEY` dodaj wyłącznie jako sekret Cloudflare Worker. Nie umieszczaj go w repozytorium, frontendzie ani w rozmowie.
 
@@ -40,6 +40,6 @@ Klucz `SUPABASE_SERVICE_ROLE_KEY` dodaj wyłącznie jako sekret Cloudflare Worke
 
 - [ ] Testy integracyjne na prawdziwym YouTube Live.
 - [ ] Test izolacji danych pomiędzy niezależnymi sesjami.
-- [ ] Rate limiting i ochrona przed nadużyciami.
+- [x] Rate limiting i ochrona przed nadużyciami.
 - [ ] Monitoring błędów i zużycia YouTube API.
 - [ ] Ocena przechowywania tokenu sesji oraz polityki XSS/CSP.
