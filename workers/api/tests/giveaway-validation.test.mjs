@@ -37,7 +37,7 @@ test("giveaway create persists the no-repeat setting after verifying stream owne
     if (url.pathname.endsWith("/stream_sessions")) return Response.json([{ id: "stream-1" }]);
     if (url.pathname.endsWith("/giveaway_sessions") && init?.method === "POST") {
       inserted = JSON.parse(init.body);
-      return Response.json({ id: "giveaway-1" }, { status: 201 });
+      return Response.json([{ id: "giveaway-1" }], { status: 201 });
     }
     throw new Error("Unexpected request: " + url.pathname);
   };
